@@ -9,11 +9,9 @@
   *{box-sizing:border-box}
   body{margin:0;padding:20px;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
   h1{margin:0;font-size:22px}
-  input,select,textarea,button{font:inherit;font-size:14px;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink)}
-  button{cursor:pointer}
-  button:hover{filter:brightness(.96)}
-  button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-  button.danger{color:#b3261e;border-color:#e5b3af}
+  input,button,.btn{font:inherit;font-size:14px;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink)}
+  button,.btn{cursor:pointer;text-decoration:none;display:inline-block}
+  button:hover,.btn:hover{filter:brightness(.96)}
   .hidden{display:none!important}
   .top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:8px}
   .top h1{margin-right:auto}
@@ -28,12 +26,6 @@
   .status.err{color:#b3261e}
   .avisos{font-size:12px;color:#8a5a00;margin:2px 0 8px}
   .panel{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px;margin:10px 0}
-  form{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
-  label{display:flex;flex-direction:column;font-size:12px;color:var(--muted);gap:4px}
-  label.wide,.acoes,#erro,.dica{grid-column:1/-1}
-  .dica{font-size:12px;color:var(--muted)}
-  .acoes{display:flex;gap:8px}
-  #erro{color:#b3261e;font-size:13px;min-height:16px}
   .dhead{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
   .dhead h2{margin:0;font-size:18px}
   .dline{margin:6px 0;font-size:14px}
@@ -83,35 +75,11 @@
     <input id="busca" type="search" placeholder="Buscar evento, etiqueta, comentário ou ano…" autocomplete="off">
     <div id="resultados" class="results hidden"></div>
   </div>
-  <button id="novo" class="primary">+ Novo evento</button>
+  <a id="abrirPlanilha" class="btn hidden" target="_blank" rel="noopener noreferrer">Abrir planilha</a>
   <button id="atualizar">Atualizar</button>
 </div>
 <div id="status" class="status"></div>
 <div id="avisos" class="avisos"></div>
-
-<div id="painelForm" class="panel hidden">
-  <form id="form" autocomplete="off">
-    <label>Evento <input name="evento" required></label>
-    <label>Etiqueta <select name="etiqueta" required></select></label>
-    <label>Era
-      <select name="era">
-        <option value="AEC">AEC (antes da Era Comum)</option>
-        <option value="EC">EC (Era Comum)</option>
-        <option value="AEC/EC">AEC → EC (começa antes, termina depois)</option>
-      </select>
-    </label>
-    <label>Data inicial <input type="text" name="ini" placeholder="69  ou  c. 69  ou  ? c. 69" required></label>
-    <label>Data final <input type="text" name="fim" placeholder="vazio = evento único"></label>
-    <div class="dica">Datas aproximadas ou incertas: escreva <b>c. 69</b>, <b>? c. 150</b>, <b>~69</b> ou <b>? 69</b>. Aparecem com a ponta tracejada.</div>
-    <label class="wide">Link <input type="url" name="link" placeholder="https://…"></label>
-    <label class="wide">Comentário <textarea name="comentario" rows="2"></textarea></label>
-    <div class="acoes">
-      <button type="submit" class="primary" id="btnSalvar">Adicionar</button>
-      <button type="button" id="btnCancelar">Cancelar</button>
-    </div>
-    <div id="erro"></div>
-  </form>
-</div>
 
 <div id="detalhe" class="panel hidden"></div>
 
@@ -128,7 +96,8 @@
 
 <script>
 /* ===== CONFIGURAÇÃO ===== */
-const API_URL = 'https://script.google.com/macros/s/AKfycbxRLkJIrGJMQ606MrLFoOHsTYQhNYpKA-Wr1py6lXwc2Ir53rs93U9o5l44dlcF7k_U/exec'; // cole aqui a URL do app da Web (termina em /exec)
+const API_URL = 'https://script.google.com/macros/s/AKfycbxRLkJIrGJMQ606MrLFoOHsTYQhNYpKA-Wr1py6lXwc2Ir53rs93U9o5l44dlcF7k_U/exec';       // cole aqui a URL do app da Web (termina em /exec)
+const PLANILHA_URL = '';  // opcional: link da planilha, para o botão "Abrir planilha"
 
 /* ===== constantes ===== */
 const LABEL_W = 44, ROW_H = 24, ROW_GAP = 3, BAND_PAD = 8, TAIL = 280;
@@ -138,10 +107,10 @@ const STEPS = [1,2,5,10,20,25,50,100,200,250,500,1000,2000,2500,5000,10000,20000
 /* ===== estado ===== */
 let etiquetas = [], events = [], avisos = [];
 let scale = 1, view = {min:-1000,max:100};
-let selId = null, editLinha = null, primeira = true;
+let selId = null, primeira = true, ultimaCarga = 0;
 const ocultas = new Set();
 const $ = id => document.getElementById(id);
-const scroller = $('scroller'), canvas = $('canvas'), form = $('form');
+const scroller = $('scroller'), canvas = $('canvas');
 
 /* ===== utilidades ===== */
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -206,7 +175,6 @@ function converter(r){
   return {ev:{
     id:'l'+r.linha, linha:r.linha, nome:r.evento, cat:r.etiqueta, s, e,
     unico: df.vazio || e === s, era,
-    iniTxt: String(r.ini == null ? '' : r.ini).trim(), fimTxt: String(r.fim == null ? '' : r.fim).trim(),
     fs: di, fe: df.vazio ? di : df,
     aprox: aproxF(di) || (!df.vazio && aproxF(df)),
     link: r.link || '', comentario: r.comentario || ''
@@ -225,10 +193,6 @@ function aplicar(d){
     events.push(ev);
   }
   if (selId && !events.some(e => e.id === selId)) selId = null;
-
-  const atual = form.elements.etiqueta.value;
-  form.elements.etiqueta.innerHTML = etiquetas.map(t => `<option>${esc(t.nome)}</option>`).join('');
-  if (atual) form.elements.etiqueta.value = atual;
 
   $('avisos').textContent = avisos.length
     ? `⚠ ${avisos.length} aviso(s): ` + avisos.slice(0,4).join(' · ') + (avisos.length > 4 ? ' …' : '')
@@ -253,29 +217,11 @@ async function carregar(){
     const d = await r.json();
     if (d.erro) throw new Error(d.erro);
     aplicar(d);
+    ultimaCarga = Date.now();
     setStatus(`Sincronizado com a planilha às ${new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})} · ${events.length} eventos`);
   } catch (e){
     setStatus('Não foi possível carregar a planilha: ' + e.message, true);
   }
-}
-
-/* ===== gravação na planilha ===== */
-async function enviar(payload, tentativa = 0){
-  const body = JSON.stringify({...payload, senha: sessionStorage.getItem('tl-senha') || ''});
-  const r = await fetch(API_URL, {method:'POST', body});
-  const d = await r.json();
-  if (!d.ok){
-    if (d.erro === 'senha' && tentativa === 0){
-      const s = prompt('Senha para gravar na planilha:');
-      if (s !== null){ sessionStorage.setItem('tl-senha', s); return enviar(payload, 1); }
-    }
-    throw new Error(d.erro === 'senha' ? 'Senha incorreta' : (d.erro || 'Falha ao gravar'));
-  }
-}
-async function executar(payload){
-  if (!API_URL){ alert('Defina API_URL no código para gravar na planilha.'); return false; }
-  try { setStatus('Gravando na planilha…'); await enviar(payload); await carregar(); return true; }
-  catch (e){ setStatus('Erro: ' + e.message, true); return false; }
 }
 
 /* ===== escala e eixo ===== */
@@ -477,7 +423,7 @@ scroller.addEventListener('click', e => {
   if (suprimirClique){ e.stopPropagation(); e.preventDefault(); }
 }, true);
 
-/* ===== detalhe do evento ===== */
+/* ===== detalhe do evento (somente leitura) ===== */
 function mostrarDetalhe(){
   const p = $('detalhe'), ev = events.find(e => e.id === selId);
   if (!ev){ p.classList.add('hidden'); return; }
@@ -496,71 +442,24 @@ function mostrarDetalhe(){
     + (ev.aprox ? ' · datas aproximadas/incertas' : '') + `</div>`
     + (ev.comentario ? `<div class="dline">${esc(ev.comentario)}</div>` : '')
     + (link ? `<div class="dline">🔗 ${link}</div>` : '')
-    + `<div class="dacoes"><button data-a="editar">Editar</button><button data-a="excluir" class="danger">Excluir</button><button data-a="fechar">Fechar</button></div>`;
+    + `<div class="dacoes"><button data-a="fechar">Fechar</button></div>`;
   p.classList.remove('hidden');
 }
 canvas.addEventListener('click', e => {
   const el = e.target.closest('[data-id]');
   if (el){ selId = el.dataset.id; render(); mostrarDetalhe(); }
 });
-$('detalhe').addEventListener('click', async e => {
-  const a = e.target.dataset.a; if (!a) return;
-  const ev = events.find(x => x.id === selId); if (!ev) return;
-  if (a === 'fechar'){ selId = null; render(); mostrarDetalhe(); }
-  if (a === 'editar') abrirForm(ev);
-  if (a === 'excluir'){
-    if (!confirm(`Excluir "${ev.nome}" da planilha?`)) return;
-    if (await executar({acao:'excluir', linha:ev.linha})) selId = null;
-  }
+$('detalhe').addEventListener('click', e => {
+  if (e.target.dataset.a === 'fechar'){ selId = null; render(); mostrarDetalhe(); }
 });
 
-/* ===== formulário ===== */
-const erro = m => { $('erro').textContent = m || ''; };
-function abrirForm(ev){
-  const f = form.elements;
-  form.reset(); erro('');
-  editLinha = ev ? ev.linha : null;
-  if (ev){
-    f.evento.value = ev.nome; f.etiqueta.value = ev.cat; f.era.value = ev.era;
-    f.ini.value = ev.iniTxt; f.fim.value = ev.fimTxt;
-    f.link.value = ev.link; f.comentario.value = ev.comentario;
-  }
-  $('btnSalvar').textContent = ev ? 'Salvar alterações' : 'Adicionar';
-  $('painelForm').classList.remove('hidden');
-  f.evento.focus();
-}
-const fecharForm = () => { $('painelForm').classList.add('hidden'); editLinha = null; };
-$('novo').onclick = () => abrirForm(null);
-$('btnCancelar').onclick = fecharForm;
+/* ===== atualização ===== */
 $('atualizar').onclick = carregar;
-
-form.addEventListener('submit', async e => {
-  e.preventDefault();
-  const f = form.elements;
-  const nome = f.evento.value.trim();
-  const era = f.era.value;
-  const di = parseData(f.ini.value), df = parseData(f.fim.value);
-  const AJUDA = 'Use um ano (69), aproximado (c. 69) ou incerto (? c. 69).';
-  if (!nome) return erro('Informe o nome do evento.');
-  if (!f.etiqueta.value) return erro('Escolha uma etiqueta.');
-  if (di.vazio || di.erro) return erro('Data inicial inválida. ' + AJUDA);
-  if (df.erro) return erro('Data final inválida. ' + AJUDA);
-  if (era === 'AEC/EC' && df.vazio) return erro('"AEC → EC" exige data final.');
-  const s = toAstro(di.n, era === 'EC' ? 'EC' : 'AEC');
-  const en = df.vazio ? s : toAstro(df.n, era === 'AEC' ? 'AEC' : 'EC');
-  if (en < s) return erro('A data final precisa ser posterior à inicial (confira a era).');
-  erro('');
-  $('btnSalvar').disabled = true;
-  const ok = await executar({
-    acao: editLinha ? 'editar' : 'adicionar', linha: editLinha,
-    evento: nome, etiqueta: f.etiqueta.value, era,
-    ini: marca(di) + di.n,
-    fim: df.vazio ? '' : marca(df) + df.n,
-    link: f.link.value.trim(), comentario: f.comentario.value.trim()
-  });
-  $('btnSalvar').disabled = false;
-  if (ok) fecharForm();
+// ao voltar para esta aba (depois de editar a planilha), recarrega se passaram mais de 30 s
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && API_URL && Date.now() - ultimaCarga > 30000) carregar();
 });
+if (PLANILHA_URL){ const a = $('abrirPlanilha'); a.href = PLANILHA_URL; a.classList.remove('hidden'); }
 
 /* ===== início ===== */
 carregar();
