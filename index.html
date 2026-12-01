@@ -30,20 +30,25 @@
   *{box-sizing:border-box}
   body{margin:0;padding:20px;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
   h1{margin:0;font-size:22px}
-  input,button,.btn{font:inherit;font-size:14px;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
-  button,.btn{cursor:pointer;text-decoration:none;display:inline-block}
-  button:hover,.btn:hover{filter:brightness(.96)}
-  html[data-tema="dark"] button:hover,html[data-tema="dark"] .btn:hover{filter:brightness(1.15)}
+  input,button{font:inherit;font-size:14px;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+  button{cursor:pointer}
+  button:hover{filter:brightness(.96)}
+  html[data-tema="dark"] button:hover{filter:brightness(1.15)}
   .hidden{display:none!important}
   .top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:8px}
   .top h1{margin-right:auto}
+
+  /* busca */
   .searchbox{position:relative;width:min(420px,100%)}
-  .searchbox input{width:100%}
+  .searchbox input{width:100%;padding-right:32px}
+  .searchbox input::-webkit-search-cancel-button{display:none}
+  .limpa{position:absolute;right:4px;top:50%;transform:translateY(-50%);border:0;background:transparent;color:var(--muted);font-size:16px;line-height:1;padding:4px 8px}
   .results{position:absolute;top:100%;left:0;right:0;margin-top:4px;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px var(--shadow);max-height:320px;overflow:auto;z-index:20}
   .results button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line2);border-radius:0;padding:8px 10px;background:var(--card);color:var(--ink)}
   .results button:hover{background:var(--hover);filter:none}
   .results small{display:block;color:var(--muted);font-size:12px}
   .results .none{padding:10px;color:var(--muted);font-size:13px}
+
   .status{font-size:12px;color:var(--muted);min-height:16px}
   .status.err{color:var(--err)}
   .avisos{font-size:12px;color:var(--warn);margin:2px 0 8px}
@@ -53,16 +58,26 @@
   .dline{margin:6px 0;font-size:14px}
   .dline a{color:var(--accent);word-break:break-all}
   .dacoes{display:flex;gap:8px;margin-top:10px}
+
+  /* ferramentas e etiquetas */
   .tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 6px}
   .tools input[type=range]{width:160px;padding:0}
   .chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-left:auto}
   .chip{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid rgba(0,0,0,.2)}
+  .chip small{font-weight:400;opacity:.75;margin-left:5px}
+  .chip.on{outline:2px solid var(--accent);outline-offset:1px}
   button.chip.off{opacity:.35;text-decoration:line-through}
+  .chips [data-a="limpar"]{font-size:12px;padding:3px 10px;border-radius:999px}
+  .modo{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+  .modo button{border:0;border-radius:0;padding:4px 9px;font-size:12px}
+  .modo button.ativo{background:var(--accent);color:var(--bg)}
   .lg{font-size:12px;color:var(--muted)}
   .lgbar{display:inline-block;width:22px;height:10px;background:#ccc;border:1px solid rgba(0,0,0,.4);vertical-align:middle;margin-right:4px}
   .lgpt{display:inline-block;width:9px;height:9px;background:#ccc;border:1px solid rgba(0,0,0,.55);transform:rotate(45deg);margin:0 6px 0 4px;vertical-align:middle}
   .lgap{display:inline-block;width:22px;height:10px;background:linear-gradient(to right,#ddd,#bbb);border:1px solid rgba(0,0,0,.4);border-left:2px dashed rgba(0,0,0,.6);vertical-align:middle;margin-right:4px}
   .ajuda{font-size:12px;color:var(--muted);margin-bottom:6px}
+
+  /* linha do tempo */
   .scroller{overflow:auto;max-height:68vh;border:1px solid var(--line);background:var(--card);border-radius:10px;cursor:grab;user-select:none;-webkit-user-select:none}
   .scroller.dragging{cursor:grabbing}
   .canvas{position:relative;min-width:100%}
@@ -75,6 +90,7 @@
   .gl{position:absolute;top:0;bottom:0;border-left:1px dashed var(--grid)}
   .gz{position:absolute;top:0;bottom:0;border-left:2px solid var(--zero);opacity:.5}
   .band{position:relative;margin:10px 0;z-index:1}
+  .band.fraca .catlabel{opacity:.35}
   .catlabel{position:sticky;left:0;height:100%;z-index:4;display:flex;align-items:center;justify-content:center;border-radius:0 6px 6px 0;box-shadow:2px 0 4px rgba(0,0,0,.08)}
   .catlabel span{writing-mode:vertical-rl;transform:rotate(180deg);font-weight:700;white-space:pre;text-align:center;line-height:1.25}
   .bar{position:absolute;height:24px;line-height:22px;font-size:12px;border:1px solid rgba(0,0,0,.28);white-space:nowrap;cursor:pointer;overflow:hidden;text-overflow:ellipsis;padding:0 3px;text-align:center;border-radius:2px}
@@ -95,9 +111,9 @@
   <h1>Linha do Tempo</h1>
   <div class="searchbox">
     <input id="busca" type="search" placeholder="Buscar evento, etiqueta, comentário ou ano…" autocomplete="off">
+    <button id="limpaBusca" class="limpa hidden" type="button" aria-label="Limpar busca" title="Limpar busca (Esc)">✕</button>
     <div id="resultados" class="results hidden"></div>
   </div>
-  <a id="abrirPlanilha" class="btn hidden" target="_blank" rel="noopener noreferrer">Abrir planilha</a>
   <button id="atualizar">Atualizar</button>
   <button id="tema" type="button" aria-pressed="false" aria-label="Alternar modo escuro" title="Alternar modo escuro">🌙</button>
 </div>
@@ -119,8 +135,7 @@
 
 <script>
 /* ===== CONFIGURAÇÃO ===== */
-const API_URL = 'https://script.google.com/macros/s/AKfycbxRLkJIrGJMQ606MrLFoOHsTYQhNYpKA-Wr1py6lXwc2Ir53rs93U9o5l44dlcF7k_U/exec';       // cole aqui a URL do app da Web (termina em /exec)
-const PLANILHA_URL = '';  // opcional: link da planilha, para o botão "Abrir planilha"
+const API_URL = 'https://script.google.com/macros/s/AKfycbxRLkJIrGJMQ606MrLFoOHsTYQhNYpKA-Wr1py6lXwc2Ir53rs93U9o5l44dlcF7k_U/exec';
 const UMA_LINHA = ['Séculos']; // etiquetas cujos eventos ficam todos na mesma linha (use só para eventos que não se sobrepõem)
 
 /* ===== constantes ===== */
@@ -132,10 +147,12 @@ const STEPS = [1,2,5,10,20,25,50,100,200,250,500,1000,2000,2500,5000,10000,20000
 const FONTE = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
 /* ===== estado ===== */
-let etiquetas = [], events = [], avisos = [];
+let etiquetas = [], events = [];
 let scale = 1, view = {min:-1000,max:100};
 let selId = null, primeira = true, ultimaCarga = 0;
+let modoClique = 'destacar';   // o que o clique numa etiqueta faz: 'destacar' ou 'ocultar'
 const ocultas = new Set();
+const destaque = new Set();
 const $ = id => document.getElementById(id);
 const scroller = $('scroller'), canvas = $('canvas');
 
@@ -157,10 +174,9 @@ const textColor = hex => {
   return (r*299 + g*587 + b*114)/1000 > 150 ? '#222' : '#fff';
 };
 const mctx = document.createElement('canvas').getContext('2d');
-mctx.font = '12px ' + FONTE;
-const textW = t => mctx.measureText(t).width;
-const bctx = document.createElement('canvas').getContext('2d');
-const bw = (t, fs) => { bctx.font = `bold ${fs}px ${FONTE}`; return bctx.measureText(t).width; };
+const medir = (t, fs, negrito) => { mctx.font = `${negrito ? 'bold ' : ''}${fs}px ${FONTE}`; return mctx.measureText(t).width; };
+const textW = t => medir(t, 12, false);
+const bw = (t, fs) => medir(t, fs, true);
 
 /* chave de comparação de etiquetas: ignora maiúsculas, acentos e espaços extras (inclusive espaço não separável) */
 const chave = s => norm(s).replace(/[\s\u00a0]+/g, ' ').trim();
@@ -241,7 +257,7 @@ function rotulo(ev){
   if (ev.unico) return `${ev.nome} (${fmt(ev.s, ev.fs)})`;
   if (ev.semIni) return `${ev.nome} (${periodoTxt(ev)})`;
   const d = ev.e - ev.s;
-  return `${ev.nome} (${fmtRange(ev.s, ev.e, ev.fs, ev.fe)}) ${ev.aprox ? '≈ ' : ''}${d} ${d === 1 ? 'ano' : 'anos'}`;
+  return `${ev.nome} (${periodoTxt(ev)}) ${ev.aprox ? '≈ ' : ''}${d} ${d === 1 ? 'ano' : 'anos'}`;
 }
 function fundo(cor, fl, fr){
   if (!fl && !fr) return cor;
@@ -256,6 +272,16 @@ const parseEra = v => { const t = String(v || '').toUpperCase().replace(/[^A-Z\/
 /* usa o texto original da célula (iniTxt/fimTxt) quando o script o envia; senão, o valor simples */
 const campoData = (r, a, a2) => r[a2] !== undefined ? r[a2] : r[a];
 
+/* Biblioteca On-line, Link 1 e Link 2 (aceita também o campo antigo "link") */
+function pegarLinks(r){
+  const lista = [];
+  const add = (rot, v) => { const t = String(v == null ? '' : v).trim(); if (t) lista.push({rot, v:t}); };
+  add('Biblioteca On-line', r.biblioteca);
+  add('Link 1', r.link1 !== undefined ? r.link1 : r.link);
+  add('Link 2', r.link2);
+  return lista;
+}
+
 function converter(r){
   if (!r.evento) return {erro:'sem nome do evento'};
   const era = parseEra(r.era);
@@ -265,27 +291,21 @@ function converter(r){
   if (df.erro) return {erro:'Data final inválida'};
   if (di.vazio && df.vazio) return {erro:'Informe ao menos uma data'};
 
+  const base = {id:'l'+r.linha, nome:r.evento, links:pegarLinks(r), comentario:r.comentario || ''};
+
   // Sem data inicial (ex.: Gênesis): período que termina na data final e começa em tempo desconhecido
   if (di.vazio){
     const e = toAstro(df.n, era === 'EC' ? 'EC' : 'AEC');
-    return {ev:{
-      id:'l'+r.linha, linha:r.linha, nome:r.evento, cat:r.etiqueta, s:e, e,
-      unico:false, semIni:true, era,
-      fs:null, fe:df,
-      aprox: aproxF(df),
-      link: r.link || '', comentario: r.comentario || ''
-    }};
+    return {ev:{...base, s:e, e, unico:false, semIni:true, fs:null, fe:df, aprox:aproxF(df)}};
   }
 
   const s = toAstro(di.n, era === 'EC' ? 'EC' : 'AEC');
   const e = df.vazio ? s : toAstro(df.n, era === 'AEC' ? 'AEC' : 'EC');
   if (e < s) return {erro:'Data final anterior à inicial'};
-  return {ev:{
-    id:'l'+r.linha, linha:r.linha, nome:r.evento, cat:r.etiqueta, s, e,
-    unico: df.vazio || e === s, semIni:false, era,
+  return {ev:{...base, s, e,
+    unico: df.vazio || e === s, semIni:false,
     fs: di, fe: df.vazio ? di : df,
-    aprox: aproxF(di) || (!df.vazio && aproxF(df)),
-    link: r.link || '', comentario: r.comentario || ''
+    aprox: aproxF(di) || (!df.vazio && aproxF(df))
   }};
 }
 
@@ -293,7 +313,8 @@ function aplicar(d){
   etiquetas = (d.etiquetas || [])
     .map(t => ({nome:String(t.nome || '').trim(), cor:/^#[0-9a-f]{6}$/i.test(t.cor) ? t.cor : '#dddddd'}))
     .filter(t => t.nome);
-  events = []; avisos = [];
+  events = [];
+  const avisos = [];
   for (const r of d.eventos || []){
     const c = converter(r);
     if (c.erro){ avisos.push(`Linha ${r.linha}: ${c.erro}`); continue; }
@@ -307,10 +328,12 @@ function aplicar(d){
       return t.nome;
     }))];
     ev.cat = ev.cats.join(', ');
-    ev.busca = norm([ev.nome, ev.cat, ev.comentario, periodoTxt(ev), ev.aprox ? 'aproximado' : ''].join(' '));
+    ev.busca = norm([ev.nome, ev.cat, ev.comentario, ev.links.map(l => l.v).join(' '), periodoTxt(ev), ev.aprox ? 'aproximado' : ''].join(' '));
     events.push(ev);
   }
   if (selId && !events.some(e => e.id === selId)) selId = null;
+  // remove filtros de etiquetas que deixaram de existir
+  [ocultas, destaque].forEach(s => [...s].forEach(n => { if (!etiquetas.some(t => t.nome === n)) s.delete(n); }));
 
   $('avisos').textContent = avisos.length
     ? `⚠ ${avisos.length} aviso(s): ` + avisos.slice(0,4).join(' · ') + (avisos.length > 4 ? ' …' : '')
@@ -368,6 +391,15 @@ function atualizarResultados(){
     : '<div class="none">Nenhum evento encontrado.</div>';
   box.classList.remove('hidden');
 }
+function aoDigitar(){
+  $('limpaBusca').classList.toggle('hidden', !$('busca').value);
+  render(); atualizarResultados();
+}
+function limparBusca(){
+  $('busca').value = '';
+  aoDigitar();
+  $('busca').focus();
+}
 function focar(id){
   const ev = events.find(e => e.id === id); if (!ev) return;
   ev.cats.forEach(n => ocultas.delete(n)); renderChips();
@@ -376,30 +408,50 @@ function focar(id){
   const el = canvas.querySelector(`[data-id="${id}"]`);
   if (el) el.scrollIntoView({behavior:'smooth', block:'nearest', inline:'center'});
 }
-$('busca').addEventListener('input', () => { render(); atualizarResultados(); });
+$('busca').addEventListener('input', aoDigitar);
 $('busca').addEventListener('keydown', e => {
   if (e.key === 'Enter'){ const f = filtroBusca(); const h = events.find(f.casa); if (f.ativo && h) focar(h.id); }
-  if (e.key === 'Escape') $('resultados').classList.add('hidden');
+  if (e.key === 'Escape') limparBusca();
 });
+$('limpaBusca').onclick = limparBusca;
 $('resultados').addEventListener('click', e => { const b = e.target.closest('[data-id]'); if (b) focar(b.dataset.id); });
 document.addEventListener('click', e => { if (!e.target.closest('.searchbox')) $('resultados').classList.add('hidden'); });
 
-/* ===== renderização ===== */
+/* ===== etiquetas (destacar / ocultar) ===== */
 function renderChips(){
-  $('chips').innerHTML = etiquetas.map(t =>
-    `<button type="button" class="chip${ocultas.has(t.nome) ? ' off' : ''}" data-et="${esc(t.nome)}" `
-    + `style="background:${t.cor};color:${textColor(t.cor)}">${esc(t.nome)}</button>`).join('')
+  const cont = {};
+  events.forEach(ev => ev.cats.forEach(n => { cont[n] = (cont[n] || 0) + 1; }));
+  const algo = destaque.size > 0 || ocultas.size > 0;
+  $('chips').innerHTML =
+    '<span class="modo" title="O que o clique numa etiqueta faz">'
+    + `<button type="button" data-modo="destacar" class="${modoClique === 'destacar' ? 'ativo' : ''}">Destacar</button>`
+    + `<button type="button" data-modo="ocultar" class="${modoClique === 'ocultar' ? 'ativo' : ''}">Ocultar</button>`
+    + '</span>'
+    + etiquetas.map(t =>
+        `<button type="button" class="chip${ocultas.has(t.nome) ? ' off' : ''}${destaque.has(t.nome) ? ' on' : ''}" `
+        + `data-et="${esc(t.nome)}" style="background:${t.cor};color:${textColor(t.cor)}">`
+        + `${esc(t.nome)}<small>${cont[t.nome] || 0}</small></button>`).join('')
+    + (algo ? '<button type="button" data-a="limpar">Mostrar tudo</button>' : '')
     + '<span class="lg"><i class="lgbar"></i>período</span>'
     + '<span class="lg"><i class="lgpt"></i>evento único</span>'
     + '<span class="lg"><i class="lgap"></i>data aproximada</span>';
 }
 $('chips').addEventListener('click', e => {
+  const m = e.target.closest('[data-modo]');
+  if (m){ modoClique = m.dataset.modo; renderChips(); return; }
+  if (e.target.closest('[data-a="limpar"]')){
+    ocultas.clear(); destaque.clear(); renderChips(); render(); return;
+  }
   const b = e.target.closest('[data-et]'); if (!b) return;
   const n = b.dataset.et;
-  ocultas.has(n) ? ocultas.delete(n) : ocultas.add(n);
+  const alvo = modoClique === 'ocultar' ? ocultas : destaque;
+  const outro = alvo === ocultas ? destaque : ocultas;
+  if (alvo.has(n)) alvo.delete(n);
+  else { alvo.add(n); outro.delete(n); }   // não pode estar oculta e destacada ao mesmo tempo
   renderChips(); render();
 });
 
+/* ===== renderização ===== */
 function render(){
   if (!events.length){
     canvas.style.width = '100%';
@@ -441,7 +493,11 @@ function render(){
       maxRight = Math.max(maxRight, right + 20);
 
       const top = BAND_PAD + r * (ROW_H + ROW_GAP);
-      const cls = (ev.id === selId ? ' sel' : '') + (f.ativo && !f.casa(ev) ? ' dim' : '');
+      const apagado = ev.id !== selId && (
+        (f.ativo && !f.casa(ev)) ||
+        (destaque.size > 0 && !ev.cats.some(n => destaque.has(n)))
+      );
+      const cls = (ev.id === selId ? ' sel' : '') + (apagado ? ' dim' : '');
       const tip = esc(lab + (ev.comentario ? ' — ' + ev.comentario : ''));
       if (ev.unico){
         html += `<div class="pt${ev.aprox ? ' aprox' : ''}${cls}" data-id="${ev.id}" title="${tip}" style="left:${x - 7}px;top:${top + 5}px;background:${ev.aprox ? g.cor + '99' : g.cor}"></div>`;
@@ -457,7 +513,7 @@ function render(){
     }
     const hBase = rows.length * (ROW_H + ROW_GAP) + BAND_PAD * 2 - ROW_GAP;
     const aj = ajustarEtiqueta(g.nome, hBase);
-    bands += `<div class="band" style="height:${aj.h}px">`
+    bands += `<div class="band${destaque.size && !destaque.has(g.nome) ? ' fraca' : ''}" style="height:${aj.h}px">`
            + `<div class="catlabel" style="width:${LABEL_W}px;background:${g.cor};color:${textColor(g.cor)}">`
            + `<span style="font-size:${aj.fs}px">${esc(aj.lines.join('\n'))}</span></div>${html}</div>`;
   }
@@ -562,11 +618,12 @@ function mostrarDetalhe(){
     return `<span class="chip" style="background:${cor};color:${textColor(cor)}">${esc(n)}</span>`;
   }).join(' ');
   const d = ev.e - ev.s;
-  const link = ev.link
-    ? (/^https?:\/\//i.test(ev.link)
-        ? `<a href="${esc(ev.link)}" target="_blank" rel="noopener noreferrer">${esc(ev.link)}</a>`
-        : esc(ev.link))
-    : '';
+  const linksHtml = ev.links.map(l => {
+    const val = /^https?:\/\//i.test(l.v)
+      ? `<a href="${esc(l.v)}" target="_blank" rel="noopener noreferrer">${esc(l.v)}</a>`
+      : esc(l.v);
+    return `<div class="dline">🔗 <b>${esc(l.rot)}:</b> ${val}</div>`;
+  }).join('');
   const tipo = ev.unico ? 'Evento único'
     : ev.semIni ? 'Início desconhecido'
     : `Período de ${ev.aprox ? '≈ ' : ''}${d} ${d === 1 ? 'ano' : 'anos'}`;
@@ -575,7 +632,7 @@ function mostrarDetalhe(){
     + `<div class="dline"><b>${periodoTxt(ev)}</b> · ${tipo}`
     + (ev.aprox ? ' · datas aproximadas/incertas' : '') + `</div>`
     + (ev.comentario ? `<div class="dline">${esc(ev.comentario)}</div>` : '')
-    + (link ? `<div class="dline">🔗 ${link}</div>` : '')
+    + linksHtml
     + `<div class="dacoes"><button data-a="fechar">Fechar</button></div>`;
   p.classList.remove('hidden');
 }
@@ -593,7 +650,6 @@ $('atualizar').onclick = carregar;
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && API_URL && Date.now() - ultimaCarga > 30000) carregar();
 });
-if (PLANILHA_URL){ const a = $('abrirPlanilha'); a.href = PLANILHA_URL; a.classList.remove('hidden'); }
 
 /* ===== início ===== */
 carregar();
