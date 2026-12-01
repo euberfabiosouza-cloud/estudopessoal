@@ -125,7 +125,7 @@
 
 <script>
 /* ===== CONFIGURAÇÃO ===== */
-const API_URL = 'https://script.google.com/macros/s/AKfycbxRLkJIrGJMQ606MrLFoOHsTYQhNYpKA-Wr1py6lXwc2Ir53rs93U9o5l44dlcF7k_U/exec'; // cole aqui a URL do app da Web (termina em /exec)
+const API_URL = ''; // cole aqui a URL do app da Web (termina em /exec)
 
 /* ===== constantes ===== */
 const LABEL_W = 44, ROW_H = 24, ROW_GAP = 3, BAND_PAD = 8, TAIL = 280;
@@ -137,4 +137,396 @@ const DEMO = {
   eventos: [
     ['Adão','Personagens','AEC',4026,3096],['Sete','Personagens','AEC',3896,2984],
     ['Enos','Personagens','AEC',3791,2886],['Jarede','Personagens','AEC',3566,2604],
-    ['Enoque','Personagens','AEC',3404,3039],['Metusalém','Personagens','AEC',333
+    ['Enoque','Personagens','AEC',3404,3039],['Metusalém','Personagens','AEC',3339,2370],
+    ['Lameque','Personagens','AEC',3152,2375],
+    ['Dilúvio','Períodos','AEC','c. 2370','','','Exemplo de evento único aproximado.'],
+    ['Império Romano','Governos','AEC/EC',27,476,'https://pt.wikipedia.org/wiki/Imp%C3%A9rio_Romano','Exemplo que atravessa AEC → EC.'],
+    ['Evento aproximado','Governos','EC','? c. 69','? c. 150','','Exemplo com início e fim incertos.']
+  ].map((r,i)=>({linha:i+2,evento:r[0],etiqueta:r[1],era:r[2],ini:r[3],fim:r[4],link:r[5]||'',comentario:r[6]||''}))
+};
+
+/* ===== estado ===== */
+let etiquetas = [], events = [], avisos = [];
+let scale = 1, view = {min:-1000,max:100};
+let selId = null, editLinha = null, primeira = true;
+const ocultas = new Set();
+const $ = id => document.getElementById(id);
+const scroller = $('scroller'), canvas = $('canvas'), form = $('form');
+
+/* ===== utilidades ===== */
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const textColor = hex => {
+  const r = parseInt(hex.slice(1,3),16), g = parseInt(hex.slice(3,5),16), b = parseInt(hex.slice(5,7),16);
+  return (r*299 + g*587 + b*114)/1000 > 150 ? '#222' : '#fff';
+};
+const mctx = document.createElement('canvas').getContext('2d');
+mctx.font = '12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+const textW = t => mctx.measureText(t).width;
+
+/* ===== datas (aceita "69", "c. 69", "? c. 150", "~69", "ca. 69") ===== */
+function parseData(v){
+  const t = String(v == null ? '' : v).trim();
+  if (!t) return {vazio:true};
+  const nums = t.match(/\d+/g);
+  const resto = t.replace(/\d+/g, '').toLowerCase();
+  if (!nums || nums.length !== 1 || resto.replace(/circa|ca|c|[?~.\s]/g, '') !== '') return {erro:true};
+  const n = parseInt(nums[0], 10);
+  if (!(n >= 1)) return {erro:true};
+  return {n, aprox:/c|~/.test(resto), inc:resto.includes('?')};
+}
+const marca = f => f ? (f.inc ? '? ' : '') + (f.aprox ? 'c. ' : '') : '';
+const aproxF = f => !!(f && (f.aprox || f.inc));
+
+/* ===== anos AEC / EC (não existe ano 0: 1 AEC = 0 astronômico) ===== */
+const toAstro = (n, era) => era === 'AEC' ? 1 - n : n;
+const fromAstro = y => y <= 0 ? {n: 1 - y, era: 'AEC'} : {n: y, era: 'EC'};
+const fmt = (y, f) => { const a = fromAstro(y); return marca(f) + a.n + ' ' + a.era; };
+function fmtRange(s, e, fs, fe){
+  const a = fromAstro(s), b = fromAstro(e);
+  return a.era === b.era
+    ? `${marca(fs)}${a.n}–${marca(fe)}${b.n} ${a.era}`
+    : `${marca(fs)}${a.n} ${a.era} – ${marca(fe)}${b.n} ${b.era}`;
+}
+function rotulo(ev){
+  if (ev.unico) return `${ev.nome} (${fmt(ev.s, ev.fs)})`;
+  const d = ev.e - ev.s;
+  return `${ev.nome} (${fmtRange(ev.s, ev.e, ev.fs, ev.fe)}) ${ev.aprox ? '≈ ' : ''}${d} ${d === 1 ? 'ano' : 'anos'}`;
+}
+function fundo(cor, fl, fr){
+  if (!fl && !fr) return cor;
+  const a = fl ? `${cor}33 0, ${cor} 26px` : `${cor} 0`;
+  const b = fr ? `${cor} calc(100% - 26px), ${cor}33 100%` : `${cor} 100%`;
+  return `linear-gradient(to right, ${a}, ${b})`;
+}
+
+/* ===== leitura da planilha ===== */
+const parseEra = v => { const t = String(v || '').toUpperCase().replace(/[^A-Z\/]/g,''); return ['AEC','EC','AEC/EC'].includes(t) ? t : null; };
+
+function converter(r){
+  if (!r.evento) return {erro:'sem nome do evento'};
+  const era = parseEra(r.era);
+  if (!era) return {erro:'Era inválida (use AEC, EC ou AEC/EC)'};
+  const di = parseData(r.ini), df = parseData(r.fim);
+  if (di.vazio || di.erro) return {erro:'Data inicial inválida'};
+  if (df.erro) return {erro:'Data final inválida'};
+  const s = toAstro(di.n, era === 'EC' ? 'EC' : 'AEC');
+  const e = df.vazio ? s : toAstro(df.n, era === 'AEC' ? 'AEC' : 'EC');
+  if (e < s) return {erro:'Data final anterior à inicial'};
+  return {ev:{
+    id:'l'+r.linha, linha:r.linha, nome:r.evento, cat:r.etiqueta, s, e,
+    unico: df.vazio || e === s, era,
+    iniTxt: String(r.ini == null ? '' : r.ini).trim(), fimTxt: String(r.fim == null ? '' : r.fim).trim(),
+    fs: di, fe: df.vazio ? di : df,
+    aprox: aproxF(di) || (!df.vazio && aproxF(df)),
+    link: r.link || '', comentario: r.comentario || ''
+  }};
+}
+
+function aplicar(d){
+  etiquetas = (d.etiquetas || []).map(t => ({nome:t.nome, cor:/^#[0-9a-f]{6}$/i.test(t.cor) ? t.cor : '#dddddd'}));
+  events = []; avisos = [];
+  for (const r of d.eventos || []){
+    const c = converter(r);
+    if (c.erro){ avisos.push(`Linha ${r.linha}: ${c.erro}`); continue; }
+    const ev = c.ev;
+    if (!etiquetas.some(t => t.nome === ev.cat)) avisos.push(`Linha ${r.linha}: etiqueta "${ev.cat}" não existe na aba Etiquetas`);
+    ev.busca = norm([ev.nome, ev.cat, ev.comentario, fmt(ev.s, ev.fs), fmt(ev.e, ev.fe), ev.aprox ? 'aproximado' : ''].join(' '));
+    events.push(ev);
+  }
+  if (selId && !events.some(e => e.id === selId)) selId = null;
+
+  const atual = form.elements.etiqueta.value;
+  form.elements.etiqueta.innerHTML = etiquetas.map(t => `<option>${esc(t.nome)}</option>`).join('');
+  if (atual) form.elements.etiqueta.value = atual;
+
+  $('avisos').textContent = avisos.length
+    ? `⚠ ${avisos.length} aviso(s): ` + avisos.slice(0,4).join(' · ') + (avisos.length > 4 ? ' …' : '')
+    : '';
+  computeView();
+  renderChips();
+  if (primeira){ primeira = false; fit(); } else render();
+  mostrarDetalhe();
+}
+
+function setStatus(msg, err){ const s = $('status'); s.textContent = msg; s.classList.toggle('err', !!err); }
+
+async function carregar(){
+  setStatus('Carregando…');
+  try {
+    let d;
+    if (!API_URL) d = DEMO;
+    else {
+      const r = await fetch(API_URL + (API_URL.includes('?') ? '&' : '?') + 't=' + Date.now());
+      d = await r.json();
+      if (d.erro) throw new Error(d.erro);
+    }
+    aplicar(d);
+    setStatus(API_URL
+      ? `Sincronizado com a planilha às ${new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})} · ${events.length} eventos`
+      : 'Modo demonstração: defina API_URL no código para ligar à sua planilha (somente leitura).');
+  } catch (e){
+    setStatus('Não foi possível carregar a planilha: ' + e.message, true);
+  }
+}
+
+/* ===== gravação na planilha ===== */
+async function enviar(payload, tentativa = 0){
+  const body = JSON.stringify({...payload, senha: sessionStorage.getItem('tl-senha') || ''});
+  const r = await fetch(API_URL, {method:'POST', body});
+  const d = await r.json();
+  if (!d.ok){
+    if (d.erro === 'senha' && tentativa === 0){
+      const s = prompt('Senha para gravar na planilha:');
+      if (s !== null){ sessionStorage.setItem('tl-senha', s); return enviar(payload, 1); }
+    }
+    throw new Error(d.erro === 'senha' ? 'Senha incorreta' : (d.erro || 'Falha ao gravar'));
+  }
+}
+async function executar(payload){
+  if (!API_URL){ alert('Modo demonstração: defina API_URL para gravar na planilha.'); return false; }
+  try { setStatus('Gravando na planilha…'); await enviar(payload); await carregar(); return true; }
+  catch (e){ setStatus('Erro: ' + e.message, true); return false; }
+}
+
+/* ===== escala e eixo ===== */
+function computeView(){
+  if (!events.length){ view = {min:-1000, max:100}; return; }
+  const min = Math.min(...events.map(e => e.s)), max = Math.max(...events.map(e => e.e));
+  const pad = Math.max((max - min) * 0.03, 1);
+  view = {min: Math.floor(min - pad), max: Math.ceil(max + pad)};
+}
+const pickStep = () => STEPS.find(s => s * scale >= 80) || STEPS[STEPS.length - 1];
+const X = y => LABEL_W + (y - view.min) * scale;
+
+/* ===== busca ===== */
+function filtroBusca(){
+  const q = norm($('busca').value.trim()).split(/\s+/).filter(Boolean);
+  return {ativo: q.length > 0, casa: ev => q.every(w => ev.busca.includes(w))};
+}
+function atualizarResultados(){
+  const box = $('resultados'), f = filtroBusca();
+  if (!f.ativo){ box.classList.add('hidden'); return; }
+  const hits = events.filter(f.casa);
+  box.innerHTML = hits.length
+    ? hits.slice(0,12).map(ev => `<button type="button" data-id="${ev.id}"><b>${esc(ev.nome)}</b>`
+        + `<small>${esc(ev.cat)} · ${ev.unico ? fmt(ev.s, ev.fs) + ' (evento único)' : fmtRange(ev.s, ev.e, ev.fs, ev.fe)}</small></button>`).join('')
+      + (hits.length > 12 ? `<div class="none">+ ${hits.length - 12} resultado(s)… refine a busca</div>` : '')
+    : '<div class="none">Nenhum evento encontrado.</div>';
+  box.classList.remove('hidden');
+}
+function focar(id){
+  const ev = events.find(e => e.id === id); if (!ev) return;
+  ocultas.delete(ev.cat); renderChips();
+  selId = id; render(); mostrarDetalhe();
+  $('resultados').classList.add('hidden');
+  const el = canvas.querySelector(`[data-id="${id}"]`);
+  if (el) el.scrollIntoView({behavior:'smooth', block:'nearest', inline:'center'});
+}
+$('busca').addEventListener('input', () => { render(); atualizarResultados(); });
+$('busca').addEventListener('keydown', e => {
+  if (e.key === 'Enter'){ const f = filtroBusca(); const h = events.find(f.casa); if (f.ativo && h) focar(h.id); }
+  if (e.key === 'Escape') $('resultados').classList.add('hidden');
+});
+$('resultados').addEventListener('click', e => { const b = e.target.closest('[data-id]'); if (b) focar(b.dataset.id); });
+document.addEventListener('click', e => { if (!e.target.closest('.searchbox')) $('resultados').classList.add('hidden'); });
+
+/* ===== renderização ===== */
+function renderChips(){
+  $('chips').innerHTML = etiquetas.map(t =>
+    `<button type="button" class="chip${ocultas.has(t.nome) ? ' off' : ''}" data-et="${esc(t.nome)}" `
+    + `style="background:${t.cor};color:${textColor(t.cor)}">${esc(t.nome)}</button>`).join('')
+    + '<span class="lg"><i class="lgbar"></i>período</span>'
+    + '<span class="lg"><i class="lgpt"></i>evento único</span>'
+    + '<span class="lg"><i class="lgap"></i>data aproximada</span>';
+}
+$('chips').addEventListener('click', e => {
+  const b = e.target.closest('[data-et]'); if (!b) return;
+  const n = b.dataset.et;
+  ocultas.has(n) ? ocultas.delete(n) : ocultas.add(n);
+  renderChips(); render();
+});
+
+function render(){
+  if (!events.length){
+    canvas.style.width = '100%';
+    canvas.innerHTML = '<div class="empty">Nenhum evento na planilha ainda.</div>';
+    return;
+  }
+  const f = filtroBusca();
+  const grupos = etiquetas.map(t => ({...t, items: events.filter(e => e.cat === t.nome)}));
+  const orfaos = events.filter(e => !etiquetas.some(t => t.nome === e.cat));
+  if (orfaos.length) grupos.push({nome:'Outras', cor:'#dddddd', items:orfaos});
+
+  let maxRight = LABEL_W + (view.max - view.min) * scale;
+  let bands = '';
+  for (const g of grupos){
+    if (!g.items.length || ocultas.has(g.nome)) continue;
+    const items = [...g.items].sort((a,b) => a.s - b.s || b.e - a.e);
+    const rows = [];
+    let html = '';
+    for (const ev of items){
+      const x = X(ev.s), lab = rotulo(ev), lw = textW(lab) + 12;
+      let left, right, bw = 0, fits = false;
+      if (ev.unico){ left = x - 8; right = x + 14 + lw; }
+      else {
+        bw = Math.max((ev.e - ev.s) * scale, 4);
+        fits = bw >= lw;
+        left = x; right = x + (fits ? bw : bw + 6 + lw);
+      }
+      let r = rows.findIndex(end => end + 6 <= left);
+      if (r === -1){ r = rows.length; rows.push(0); }
+      rows[r] = right;
+      maxRight = Math.max(maxRight, right + 20);
+
+      const top = BAND_PAD + r * (ROW_H + ROW_GAP);
+      const cls = (ev.id === selId ? ' sel' : '') + (f.ativo && !f.casa(ev) ? ' dim' : '');
+      const tip = esc(lab + (ev.comentario ? ' — ' + ev.comentario : ''));
+      if (ev.unico){
+        html += `<div class="pt${ev.aprox ? ' aprox' : ''}${cls}" data-id="${ev.id}" title="${tip}" style="left:${x - 7}px;top:${top + 5}px;background:${ev.aprox ? g.cor + '99' : g.cor}"></div>`;
+        html += `<div class="outlabel${cls}" data-id="${ev.id}" title="${tip}" style="left:${x + 14}px;top:${top}px">${esc(lab)}</div>`;
+      } else {
+        const al = aproxF(ev.fs), ar = aproxF(ev.fe);
+        const ap = (al ? ' al' : '') + (ar ? ' ar' : '');
+        html += `<div class="bar${ap}${cls}" data-id="${ev.id}" title="${tip}" style="left:${x}px;top:${top}px;width:${bw}px;background:${fundo(g.cor, al, ar)};color:${textColor(g.cor)}">${fits ? esc(lab) : ''}</div>`;
+        if (!fits) html += `<div class="outlabel${cls}" data-id="${ev.id}" title="${tip}" style="left:${x + bw + 6}px;top:${top}px">${esc(lab)}</div>`;
+      }
+    }
+    const h = rows.length * (ROW_H + ROW_GAP) + BAND_PAD * 2 - ROW_GAP;
+    bands += `<div class="band" style="height:${h}px"><div class="catlabel" style="background:${g.cor};color:${textColor(g.cor)}"><span>${esc(g.nome)}</span></div>${html}</div>`;
+  }
+
+  const W = maxRight;
+  canvas.style.width = W + 'px';
+  const yMax = view.min + (W - LABEL_W) / scale;
+  const step = pickStep(), ticks = [];
+  for (let y = Math.ceil(Math.max(view.min, 1) / step) * step; y <= yMax; y += step) ticks.push(y);
+  for (let n = step; n <= 1 - view.min; n += step) ticks.push(1 - n);
+
+  let axis = '<div class="axis">', grid = '<div class="grid">';
+  for (const y of ticks){
+    axis += `<div class="tick" style="left:${X(y)}px"><span>${fmt(y)}</span></div>`;
+    grid += `<div class="gl" style="left:${X(y)}px"></div>`;
+  }
+  if (0.5 >= view.min && 0.5 <= yMax){
+    axis += `<div class="zero" style="left:${X(0.5)}px"><span>AEC | EC</span></div>`;
+    grid += `<div class="gz" style="left:${X(0.5)}px"></div>`;
+  }
+  canvas.innerHTML = grid + '</div>' + axis + '</div>' + bands;
+}
+
+/* ===== zoom ===== */
+const syncSlider = () => { $('zoom').value = Math.round(1000 * Math.log(scale / MIN) / Math.log(MAX / MIN)); };
+function setScale(v){
+  const centro = view.min + (scroller.scrollLeft + scroller.clientWidth / 2 - LABEL_W) / scale;
+  const span = Math.max(view.max - view.min, 1);
+  scale = Math.min(Math.max(v, MIN), MAX, 150000 / span);
+  render();
+  scroller.scrollLeft = (centro - view.min) * scale + LABEL_W - scroller.clientWidth / 2;
+  syncSlider();
+}
+function fit(){
+  const span = Math.max(view.max - view.min, 1);
+  scale = Math.min(Math.max((scroller.clientWidth - LABEL_W - TAIL) / span, MIN), MAX);
+  render(); scroller.scrollLeft = 0; syncSlider();
+}
+$('zoom').oninput = e => setScale(MIN * Math.pow(MAX / MIN, e.target.value / 1000));
+$('zIn').onclick = () => setScale(scale * 1.25);
+$('zOut').onclick = () => setScale(scale / 1.25);
+$('fit').onclick = fit;
+scroller.addEventListener('wheel', e => {
+  if (!e.ctrlKey) return;
+  e.preventDefault();
+  setScale(scale * (e.deltaY < 0 ? 1.15 : 1 / 1.15));
+}, {passive:false});
+
+/* ===== detalhe do evento ===== */
+function mostrarDetalhe(){
+  const p = $('detalhe'), ev = events.find(e => e.id === selId);
+  if (!ev){ p.classList.add('hidden'); return; }
+  const t = etiquetas.find(x => x.nome === ev.cat);
+  const cor = t ? t.cor : '#dddddd';
+  const d = ev.e - ev.s;
+  const link = ev.link
+    ? (/^https?:\/\//i.test(ev.link)
+        ? `<a href="${esc(ev.link)}" target="_blank" rel="noopener noreferrer">${esc(ev.link)}</a>`
+        : esc(ev.link))
+    : '';
+  p.innerHTML =
+    `<div class="dhead"><h2>${esc(ev.nome)}</h2><span class="chip" style="background:${cor};color:${textColor(cor)}">${esc(ev.cat)}</span></div>`
+    + `<div class="dline"><b>${ev.unico ? fmt(ev.s, ev.fs) : fmtRange(ev.s, ev.e, ev.fs, ev.fe)}</b> · `
+    + (ev.unico ? 'Evento único' : `Período de ${ev.aprox ? '≈ ' : ''}${d} ${d === 1 ? 'ano' : 'anos'}`)
+    + (ev.aprox ? ' · datas aproximadas/incertas' : '') + `</div>`
+    + (ev.comentario ? `<div class="dline">${esc(ev.comentario)}</div>` : '')
+    + (link ? `<div class="dline">🔗 ${link}</div>` : '')
+    + `<div class="dacoes"><button data-a="editar">Editar</button><button data-a="excluir" class="danger">Excluir</button><button data-a="fechar">Fechar</button></div>`;
+  p.classList.remove('hidden');
+}
+canvas.addEventListener('click', e => {
+  const el = e.target.closest('[data-id]');
+  if (el){ selId = el.dataset.id; render(); mostrarDetalhe(); }
+});
+$('detalhe').addEventListener('click', async e => {
+  const a = e.target.dataset.a; if (!a) return;
+  const ev = events.find(x => x.id === selId); if (!ev) return;
+  if (a === 'fechar'){ selId = null; render(); mostrarDetalhe(); }
+  if (a === 'editar') abrirForm(ev);
+  if (a === 'excluir'){
+    if (!confirm(`Excluir "${ev.nome}" da planilha?`)) return;
+    if (await executar({acao:'excluir', linha:ev.linha})) selId = null;
+  }
+});
+
+/* ===== formulário ===== */
+const erro = m => { $('erro').textContent = m || ''; };
+function abrirForm(ev){
+  const f = form.elements;
+  form.reset(); erro('');
+  editLinha = ev ? ev.linha : null;
+  if (ev){
+    f.evento.value = ev.nome; f.etiqueta.value = ev.cat; f.era.value = ev.era;
+    f.ini.value = ev.iniTxt; f.fim.value = ev.fimTxt;
+    f.link.value = ev.link; f.comentario.value = ev.comentario;
+  }
+  $('btnSalvar').textContent = ev ? 'Salvar alterações' : 'Adicionar';
+  $('painelForm').classList.remove('hidden');
+  f.evento.focus();
+}
+const fecharForm = () => { $('painelForm').classList.add('hidden'); editLinha = null; };
+$('novo').onclick = () => abrirForm(null);
+$('btnCancelar').onclick = fecharForm;
+$('atualizar').onclick = carregar;
+
+form.addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = form.elements;
+  const nome = f.evento.value.trim();
+  const era = f.era.value;
+  const di = parseData(f.ini.value), df = parseData(f.fim.value);
+  const AJUDA = 'Use um ano (69), aproximado (c. 69) ou incerto (? c. 69).';
+  if (!nome) return erro('Informe o nome do evento.');
+  if (!f.etiqueta.value) return erro('Escolha uma etiqueta.');
+  if (di.vazio || di.erro) return erro('Data inicial inválida. ' + AJUDA);
+  if (df.erro) return erro('Data final inválida. ' + AJUDA);
+  if (era === 'AEC/EC' && df.vazio) return erro('"AEC → EC" exige data final.');
+  const s = toAstro(di.n, era === 'EC' ? 'EC' : 'AEC');
+  const en = df.vazio ? s : toAstro(df.n, era === 'AEC' ? 'AEC' : 'EC');
+  if (en < s) return erro('A data final precisa ser posterior à inicial (confira a era).');
+  erro('');
+  $('btnSalvar').disabled = true;
+  const ok = await executar({
+    acao: editLinha ? 'editar' : 'adicionar', linha: editLinha,
+    evento: nome, etiqueta: f.etiqueta.value, era,
+    ini: marca(di) + di.n,
+    fim: df.vazio ? '' : marca(df) + df.n,
+    link: f.link.value.trim(), comentario: f.comentario.value.trim()
+  });
+  $('btnSalvar').disabled = false;
+  if (ok) fecharForm();
+});
+
+/* ===== início ===== */
+carregar();
+</script>
+</body>
+</html>
