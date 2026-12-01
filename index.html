@@ -53,8 +53,8 @@
   .gl{position:absolute;top:0;bottom:0;border-left:1px dashed #b5b2a8}
   .gz{position:absolute;top:0;bottom:0;border-left:2px solid rgba(211,51,51,.5)}
   .band{position:relative;margin:10px 0;z-index:1}
-  .catlabel{position:sticky;left:0;width:44px;height:100%;z-index:4;display:flex;align-items:center;justify-content:center;border-radius:0 6px 6px 0;box-shadow:2px 0 4px rgba(0,0,0,.08)}
-  .catlabel span{writing-mode:vertical-rl;transform:rotate(180deg);font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;max-height:100%}
+  .catlabel{position:sticky;left:0;height:100%;z-index:4;display:flex;align-items:center;justify-content:center;border-radius:0 6px 6px 0;box-shadow:2px 0 4px rgba(0,0,0,.08)}
+  .catlabel span{writing-mode:vertical-rl;transform:rotate(180deg);font-weight:700;white-space:pre;text-align:center;line-height:1.25}
   .bar{position:absolute;height:24px;line-height:22px;font-size:12px;border:1px solid rgba(0,0,0,.28);white-space:nowrap;cursor:pointer;overflow:hidden;text-align:center;border-radius:2px}
   .bar.al{border-left:2px dashed rgba(0,0,0,.55)}
   .bar.ar{border-right:2px dashed rgba(0,0,0,.55)}
@@ -100,9 +100,10 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbxRLkJIrGJMQ606MrLFoOHs
 const PLANILHA_URL = '';  // opcional: link da planilha, para o botão "Abrir planilha"
 
 /* ===== constantes ===== */
-const LABEL_W = 44, ROW_H = 24, ROW_GAP = 3, BAND_PAD = 8, TAIL = 280;
+const LABEL_W = 62, ROW_H = 24, ROW_GAP = 3, BAND_PAD = 8, TAIL = 280;
 const MIN = 0.02, MAX = 40;
 const STEPS = [1,2,5,10,20,25,50,100,200,250,500,1000,2000,2500,5000,10000,20000];
+const FONTE = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
 /* ===== estado ===== */
 let etiquetas = [], events = [], avisos = [];
@@ -120,8 +121,33 @@ const textColor = hex => {
   return (r*299 + g*587 + b*114)/1000 > 150 ? '#222' : '#fff';
 };
 const mctx = document.createElement('canvas').getContext('2d');
-mctx.font = '12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+mctx.font = '12px ' + FONTE;
 const textW = t => mctx.measureText(t).width;
+const bctx = document.createElement('canvas').getContext('2d');
+const bw = (t, fs) => { bctx.font = `bold ${fs}px ${FONTE}`; return bctx.measureText(t).width; };
+
+/* ===== ajuste do nome da etiqueta (reduz a fonte, quebra em 2 linhas ou aumenta a faixa) ===== */
+function melhorDivisao(nome, fs){
+  const words = nome.split(/\s+/).filter(Boolean);
+  if (words.length < 2) return {lines:[nome], w:bw(nome, fs)};
+  let best = null;
+  for (let i = 1; i < words.length; i++){
+    const a = words.slice(0, i).join(' '), b = words.slice(i).join(' ');
+    const w = Math.max(bw(a, fs), bw(b, fs));
+    if (!best || w < best.w) best = {lines:[a, b], w};
+  }
+  return best;
+}
+function ajustarEtiqueta(nome, h){
+  const avail = h - 14;
+  for (const fs of [13, 12, 11]) if (bw(nome, fs) <= avail) return {fs, lines:[nome], h};
+  for (const fs of [13, 12, 11]){
+    const d = melhorDivisao(nome, fs);
+    if (d.lines.length === 2 && d.w <= avail) return {fs, lines:d.lines, h};
+  }
+  const d = melhorDivisao(nome, 11);               // não coube: a faixa cresce o necessário
+  return {fs:11, lines:d.lines, h:Math.max(h, Math.ceil(d.w) + 14)};
+}
 
 /* ===== datas (aceita "69", "c. 69", "? c. 150", "~69", "ca. 69") ===== */
 function parseData(v){
@@ -304,12 +330,12 @@ function render(){
     let html = '';
     for (const ev of items){
       const x = X(ev.s), lab = rotulo(ev), lw = textW(lab) + 12;
-      let left, right, bw = 0, fits = false;
+      let left, right, bw2 = 0, fits = false;
       if (ev.unico){ left = x - 8; right = x + 14 + lw; }
       else {
-        bw = Math.max((ev.e - ev.s) * scale, 4);
-        fits = bw >= lw;
-        left = x; right = x + (fits ? bw : bw + 6 + lw);
+        bw2 = Math.max((ev.e - ev.s) * scale, 4);
+        fits = bw2 >= lw;
+        left = x; right = x + (fits ? bw2 : bw2 + 6 + lw);
       }
       let r = rows.findIndex(end => end + 6 <= left);
       if (r === -1){ r = rows.length; rows.push(0); }
@@ -325,12 +351,15 @@ function render(){
       } else {
         const al = aproxF(ev.fs), ar = aproxF(ev.fe);
         const ap = (al ? ' al' : '') + (ar ? ' ar' : '');
-        html += `<div class="bar${ap}${cls}" data-id="${ev.id}" title="${tip}" style="left:${x}px;top:${top}px;width:${bw}px;background:${fundo(g.cor, al, ar)};color:${textColor(g.cor)}">${fits ? esc(lab) : ''}</div>`;
-        if (!fits) html += `<div class="outlabel${cls}" data-id="${ev.id}" title="${tip}" style="left:${x + bw + 6}px;top:${top}px">${esc(lab)}</div>`;
+        html += `<div class="bar${ap}${cls}" data-id="${ev.id}" title="${tip}" style="left:${x}px;top:${top}px;width:${bw2}px;background:${fundo(g.cor, al, ar)};color:${textColor(g.cor)}">${fits ? esc(lab) : ''}</div>`;
+        if (!fits) html += `<div class="outlabel${cls}" data-id="${ev.id}" title="${tip}" style="left:${x + bw2 + 6}px;top:${top}px">${esc(lab)}</div>`;
       }
     }
-    const h = rows.length * (ROW_H + ROW_GAP) + BAND_PAD * 2 - ROW_GAP;
-    bands += `<div class="band" style="height:${h}px"><div class="catlabel" style="background:${g.cor};color:${textColor(g.cor)}"><span>${esc(g.nome)}</span></div>${html}</div>`;
+    const hBase = rows.length * (ROW_H + ROW_GAP) + BAND_PAD * 2 - ROW_GAP;
+    const aj = ajustarEtiqueta(g.nome, hBase);
+    bands += `<div class="band" style="height:${aj.h}px">`
+           + `<div class="catlabel" style="width:${LABEL_W}px;background:${g.cor};color:${textColor(g.cor)}">`
+           + `<span style="font-size:${aj.fs}px">${esc(aj.lines.join('\n'))}</span></div>${html}</div>`;
   }
 
   const W = maxRight;
