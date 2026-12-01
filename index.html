@@ -39,7 +39,7 @@
   .dline{margin:6px 0;font-size:14px}
   .dline a{color:var(--accent);word-break:break-all}
   .dacoes{display:flex;gap:8px;margin-top:10px}
-  .tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+  .tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 6px}
   .tools input[type=range]{width:160px;padding:0}
   .chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-left:auto}
   .chip{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid rgba(0,0,0,.2)}
@@ -48,7 +48,9 @@
   .lgbar{display:inline-block;width:22px;height:10px;background:#ccc;border:1px solid rgba(0,0,0,.4);vertical-align:middle;margin-right:4px}
   .lgpt{display:inline-block;width:9px;height:9px;background:#ccc;border:1px solid rgba(0,0,0,.55);transform:rotate(45deg);margin:0 6px 0 4px;vertical-align:middle}
   .lgap{display:inline-block;width:22px;height:10px;background:linear-gradient(to right,#ddd,#bbb);border:1px solid rgba(0,0,0,.4);border-left:2px dashed rgba(0,0,0,.6);vertical-align:middle;margin-right:4px}
-  .scroller{overflow:auto;max-height:68vh;border:1px solid var(--line);background:#fff;border-radius:10px}
+  .ajuda{font-size:12px;color:var(--muted);margin-bottom:6px}
+  .scroller{overflow:auto;max-height:68vh;border:1px solid var(--line);background:#fff;border-radius:10px;cursor:grab;user-select:none;-webkit-user-select:none}
+  .scroller.dragging{cursor:grabbing}
   .canvas{position:relative;min-width:100%}
   .axis{position:sticky;top:0;height:32px;background:#fff;border-bottom:2px solid var(--line);z-index:5}
   .tick{position:absolute;top:0;height:100%;border-left:1px solid #999}
@@ -120,30 +122,18 @@
   <button id="fit">Ajustar à tela</button>
   <div class="chips" id="chips"></div>
 </div>
+<div class="ajuda">Arraste para mover · roda do mouse para zoom · Shift + roda para rolar na vertical</div>
 
 <div class="scroller" id="scroller"><div class="canvas" id="canvas"></div></div>
 
 <script>
 /* ===== CONFIGURAÇÃO ===== */
-const API_URL = 'https://script.google.com/macros/s/AKfycbxRLkJIrGJMQ606MrLFoOHsTYQhNYpKA-Wr1py6lXwc2Ir53rs93U9o5l44dlcF7k_U/exec'; // cole aqui a URL do app da Web (termina em /exec)
+const API_URL = ''; // cole aqui a URL do app da Web (termina em /exec)
 
 /* ===== constantes ===== */
 const LABEL_W = 44, ROW_H = 24, ROW_GAP = 3, BAND_PAD = 8, TAIL = 280;
 const MIN = 0.02, MAX = 40;
 const STEPS = [1,2,5,10,20,25,50,100,200,250,500,1000,2000,2500,5000,10000,20000];
-
-const DEMO = {
-  etiquetas: [{nome:'Períodos',cor:'#f4c7c3'},{nome:'Governos',cor:'#bfe3c0'},{nome:'Personagens',cor:'#ffe08a'}],
-  eventos: [
-    ['Adão','Personagens','AEC',4026,3096],['Sete','Personagens','AEC',3896,2984],
-    ['Enos','Personagens','AEC',3791,2886],['Jarede','Personagens','AEC',3566,2604],
-    ['Enoque','Personagens','AEC',3404,3039],['Metusalém','Personagens','AEC',3339,2370],
-    ['Lameque','Personagens','AEC',3152,2375],
-    ['Dilúvio','Períodos','AEC','c. 2370','','','Exemplo de evento único aproximado.'],
-    ['Império Romano','Governos','AEC/EC',27,476,'https://pt.wikipedia.org/wiki/Imp%C3%A9rio_Romano','Exemplo que atravessa AEC → EC.'],
-    ['Evento aproximado','Governos','EC','? c. 69','? c. 150','','Exemplo com início e fim incertos.']
-  ].map((r,i)=>({linha:i+2,evento:r[0],etiqueta:r[1],era:r[2],ini:r[3],fim:r[4],link:r[5]||'',comentario:r[6]||''}))
-};
 
 /* ===== estado ===== */
 let etiquetas = [], events = [], avisos = [];
@@ -252,19 +242,18 @@ function aplicar(d){
 function setStatus(msg, err){ const s = $('status'); s.textContent = msg; s.classList.toggle('err', !!err); }
 
 async function carregar(){
+  if (!API_URL){
+    aplicar({etiquetas:[], eventos:[]});
+    setStatus('Defina API_URL no código para ligar à sua planilha.', true);
+    return;
+  }
   setStatus('Carregando…');
   try {
-    let d;
-    if (!API_URL) d = DEMO;
-    else {
-      const r = await fetch(API_URL + (API_URL.includes('?') ? '&' : '?') + 't=' + Date.now());
-      d = await r.json();
-      if (d.erro) throw new Error(d.erro);
-    }
+    const r = await fetch(API_URL + (API_URL.includes('?') ? '&' : '?') + 't=' + Date.now());
+    const d = await r.json();
+    if (d.erro) throw new Error(d.erro);
     aplicar(d);
-    setStatus(API_URL
-      ? `Sincronizado com a planilha às ${new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})} · ${events.length} eventos`
-      : 'Modo demonstração: defina API_URL no código para ligar à sua planilha (somente leitura).');
+    setStatus(`Sincronizado com a planilha às ${new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})} · ${events.length} eventos`);
   } catch (e){
     setStatus('Não foi possível carregar a planilha: ' + e.message, true);
   }
@@ -284,7 +273,7 @@ async function enviar(payload, tentativa = 0){
   }
 }
 async function executar(payload){
-  if (!API_URL){ alert('Modo demonstração: defina API_URL para gravar na planilha.'); return false; }
+  if (!API_URL){ alert('Defina API_URL no código para gravar na planilha.'); return false; }
   try { setStatus('Gravando na planilha…'); await enviar(payload); await carregar(); return true; }
   catch (e){ setStatus('Erro: ' + e.message, true); return false; }
 }
@@ -350,7 +339,9 @@ $('chips').addEventListener('click', e => {
 function render(){
   if (!events.length){
     canvas.style.width = '100%';
-    canvas.innerHTML = '<div class="empty">Nenhum evento na planilha ainda.</div>';
+    canvas.innerHTML = '<div class="empty">'
+      + (API_URL ? 'Nenhum evento na planilha ainda.' : 'Defina a <b>API_URL</b> no código para ligar à sua planilha.')
+      + '</div>';
     return;
   }
   const f = filtroBusca();
@@ -417,12 +408,17 @@ function render(){
 
 /* ===== zoom ===== */
 const syncSlider = () => { $('zoom').value = Math.round(1000 * Math.log(scale / MIN) / Math.log(MAX / MIN)); };
-function setScale(v){
-  const centro = view.min + (scroller.scrollLeft + scroller.clientWidth / 2 - LABEL_W) / scale;
+
+// anchor = posição horizontal (px, dentro da área visível) que deve ficar parada; padrão: centro
+function setScale(v, anchor){
   const span = Math.max(view.max - view.min, 1);
-  scale = Math.min(Math.max(v, MIN), MAX, 150000 / span);
+  const nova = Math.min(Math.max(v, MIN), MAX, 150000 / span);
+  if (nova === scale) return;
+  const ax = anchor == null ? scroller.clientWidth / 2 : anchor;
+  const ano = view.min + (scroller.scrollLeft + ax - LABEL_W) / scale;
+  scale = nova;
   render();
-  scroller.scrollLeft = (centro - view.min) * scale + LABEL_W - scroller.clientWidth / 2;
+  scroller.scrollLeft = (ano - view.min) * scale + LABEL_W - ax;
   syncSlider();
 }
 function fit(){
@@ -434,11 +430,52 @@ $('zoom').oninput = e => setScale(MIN * Math.pow(MAX / MIN, e.target.value / 100
 $('zIn').onclick = () => setScale(scale * 1.25);
 $('zOut').onclick = () => setScale(scale / 1.25);
 $('fit').onclick = fit;
+
+// roda do mouse = zoom no ponto do cursor; Shift + roda = rolar na vertical
+let wheelFator = 1, wheelX = 0, wheelRaf = 0;
 scroller.addEventListener('wheel', e => {
-  if (!e.ctrlKey) return;
   e.preventDefault();
-  setScale(scale * (e.deltaY < 0 ? 1.15 : 1 / 1.15));
+  const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+  if (e.shiftKey){ scroller.scrollTop += dy || e.deltaX; return; }
+  wheelFator *= Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0015)); // ctrl = pinça do trackpad
+  wheelX = e.clientX - scroller.getBoundingClientRect().left;
+  if (!wheelRaf) wheelRaf = requestAnimationFrame(() => {
+    const k = wheelFator; wheelFator = 1; wheelRaf = 0;
+    setScale(scale * k, wheelX);
+  });
 }, {passive:false});
+
+/* ===== arrastar para mover ===== */
+let drag = null, suprimirClique = false;
+scroller.addEventListener('pointerdown', e => {
+  if (e.pointerType !== 'mouse' || e.button !== 0) return;
+  const r = scroller.getBoundingClientRect();
+  if (e.clientX - r.left >= scroller.clientWidth || e.clientY - r.top >= scroller.clientHeight) return; // barra de rolagem
+  drag = {x:e.clientX, y:e.clientY, sl:scroller.scrollLeft, st:scroller.scrollTop, mexeu:false};
+  window.addEventListener('pointermove', aoArrastar);
+  window.addEventListener('pointerup', fimArraste);
+  window.addEventListener('pointercancel', fimArraste);
+});
+function aoArrastar(e){
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (!drag.mexeu && Math.hypot(dx, dy) < 5) return;
+  if (!drag.mexeu){ drag.mexeu = true; scroller.classList.add('dragging'); }
+  scroller.scrollLeft = drag.sl - dx;
+  scroller.scrollTop = drag.st - dy;
+}
+function fimArraste(){
+  window.removeEventListener('pointermove', aoArrastar);
+  window.removeEventListener('pointerup', fimArraste);
+  window.removeEventListener('pointercancel', fimArraste);
+  scroller.classList.remove('dragging');
+  if (drag && drag.mexeu){ suprimirClique = true; setTimeout(() => { suprimirClique = false; }, 0); }
+  drag = null;
+}
+// depois de arrastar, o clique final não deve abrir o evento
+scroller.addEventListener('click', e => {
+  if (suprimirClique){ e.stopPropagation(); e.preventDefault(); }
+}, true);
 
 /* ===== detalhe do evento ===== */
 function mostrarDetalhe(){
