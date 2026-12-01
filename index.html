@@ -3,29 +3,51 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+  /* Aplica o tema antes de a página aparecer (evita piscar branco) */
+  (function () {
+    var t = null;
+    try { t = localStorage.getItem('tema'); } catch (e) {}
+    if (t !== 'dark' && t !== 'light') {
+      t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+    document.documentElement.dataset.tema = t;
+  })();
+</script>
 <title>Linha do Tempo</title>
 <style>
-  :root{--bg:#f6f5f1;--ink:#222;--muted:#6b6b6b;--line:#c9c6bc;--accent:#2f6fed}
+  :root{
+    --bg:#f6f5f1;--ink:#222;--muted:#6b6b6b;--line:#c9c6bc;--accent:#2f6fed;
+    --card:#fff;--hover:#f1f5ff;--line2:#eee;--tick:#999;--grid:#b5b2a8;
+    --zero:#d33;--warn:#8a5a00;--err:#b3261e;--shadow:rgba(0,0,0,.12);
+  }
+  html[data-tema="dark"]{
+    color-scheme:dark;
+    --bg:#14171c;--ink:#e6e8eb;--muted:#9aa3ad;--line:#3a4049;--accent:#7aa2ff;
+    --card:#1d2127;--hover:#262c36;--line2:#2c323b;--tick:#6b7480;--grid:#3a4049;
+    --zero:#ff6b6b;--warn:#e6b450;--err:#ff8a80;--shadow:rgba(0,0,0,.5);
+  }
   *{box-sizing:border-box}
   body{margin:0;padding:20px;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
   h1{margin:0;font-size:22px}
-  input,button,.btn{font:inherit;font-size:14px;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink)}
+  input,button,.btn{font:inherit;font-size:14px;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
   button,.btn{cursor:pointer;text-decoration:none;display:inline-block}
   button:hover,.btn:hover{filter:brightness(.96)}
+  html[data-tema="dark"] button:hover,html[data-tema="dark"] .btn:hover{filter:brightness(1.15)}
   .hidden{display:none!important}
   .top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:8px}
   .top h1{margin-right:auto}
   .searchbox{position:relative;width:min(420px,100%)}
   .searchbox input{width:100%}
-  .results{position:absolute;top:100%;left:0;right:0;margin-top:4px;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.12);max-height:320px;overflow:auto;z-index:20}
-  .results button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #eee;border-radius:0;padding:8px 10px}
-  .results button:hover{background:#f1f5ff}
+  .results{position:absolute;top:100%;left:0;right:0;margin-top:4px;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px var(--shadow);max-height:320px;overflow:auto;z-index:20}
+  .results button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line2);border-radius:0;padding:8px 10px;background:var(--card);color:var(--ink)}
+  .results button:hover{background:var(--hover);filter:none}
   .results small{display:block;color:var(--muted);font-size:12px}
   .results .none{padding:10px;color:var(--muted);font-size:13px}
   .status{font-size:12px;color:var(--muted);min-height:16px}
-  .status.err{color:#b3261e}
-  .avisos{font-size:12px;color:#8a5a00;margin:2px 0 8px}
-  .panel{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px;margin:10px 0}
+  .status.err{color:var(--err)}
+  .avisos{font-size:12px;color:var(--warn);margin:2px 0 8px}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin:10px 0}
   .dhead{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
   .dhead h2{margin:0;font-size:18px}
   .dline{margin:6px 0;font-size:14px}
@@ -41,17 +63,17 @@
   .lgpt{display:inline-block;width:9px;height:9px;background:#ccc;border:1px solid rgba(0,0,0,.55);transform:rotate(45deg);margin:0 6px 0 4px;vertical-align:middle}
   .lgap{display:inline-block;width:22px;height:10px;background:linear-gradient(to right,#ddd,#bbb);border:1px solid rgba(0,0,0,.4);border-left:2px dashed rgba(0,0,0,.6);vertical-align:middle;margin-right:4px}
   .ajuda{font-size:12px;color:var(--muted);margin-bottom:6px}
-  .scroller{overflow:auto;max-height:68vh;border:1px solid var(--line);background:#fff;border-radius:10px;cursor:grab;user-select:none;-webkit-user-select:none}
+  .scroller{overflow:auto;max-height:68vh;border:1px solid var(--line);background:var(--card);border-radius:10px;cursor:grab;user-select:none;-webkit-user-select:none}
   .scroller.dragging{cursor:grabbing}
   .canvas{position:relative;min-width:100%}
-  .axis{position:sticky;top:0;height:32px;background:#fff;border-bottom:2px solid var(--line);z-index:5}
-  .tick{position:absolute;top:0;height:100%;border-left:1px solid #999}
-  .tick span{position:absolute;top:8px;left:0;transform:translateX(-50%);font-size:12px;font-weight:600;white-space:nowrap;background:#fff;padding:0 3px}
-  .zero{position:absolute;top:0;height:100%;border-left:2px solid #d33}
-  .zero span{position:absolute;top:8px;left:5px;font-size:10px;color:#d33;white-space:nowrap;background:#fff}
+  .axis{position:sticky;top:0;height:32px;background:var(--card);border-bottom:2px solid var(--line);z-index:5}
+  .tick{position:absolute;top:0;height:100%;border-left:1px solid var(--tick)}
+  .tick span{position:absolute;top:8px;left:0;transform:translateX(-50%);font-size:12px;font-weight:600;white-space:nowrap;background:var(--card);padding:0 3px}
+  .zero{position:absolute;top:0;height:100%;border-left:2px solid var(--zero)}
+  .zero span{position:absolute;top:8px;left:5px;font-size:10px;color:var(--zero);white-space:nowrap;background:var(--card)}
   .grid{position:absolute;inset:0;pointer-events:none;z-index:0}
-  .gl{position:absolute;top:0;bottom:0;border-left:1px dashed #b5b2a8}
-  .gz{position:absolute;top:0;bottom:0;border-left:2px solid rgba(211,51,51,.5)}
+  .gl{position:absolute;top:0;bottom:0;border-left:1px dashed var(--grid)}
+  .gz{position:absolute;top:0;bottom:0;border-left:2px solid var(--zero);opacity:.5}
   .band{position:relative;margin:10px 0;z-index:1}
   .catlabel{position:sticky;left:0;height:100%;z-index:4;display:flex;align-items:center;justify-content:center;border-radius:0 6px 6px 0;box-shadow:2px 0 4px rgba(0,0,0,.08)}
   .catlabel span{writing-mode:vertical-rl;transform:rotate(180deg);font-weight:700;white-space:pre;text-align:center;line-height:1.25}
@@ -60,7 +82,7 @@
   .bar.ar{border-right:2px dashed rgba(0,0,0,.55)}
   .pt{position:absolute;width:14px;height:14px;transform:rotate(45deg);border:1px solid rgba(0,0,0,.55);cursor:pointer}
   .pt.aprox{border-style:dashed;border-width:2px}
-  .outlabel{position:absolute;height:24px;line-height:22px;font-size:12px;white-space:nowrap;cursor:pointer}
+  .outlabel{position:absolute;height:24px;line-height:22px;font-size:12px;white-space:nowrap;cursor:pointer;color:var(--ink)}
   .dim{opacity:.22}
   .bar.sel,.pt.sel{outline:2px solid var(--accent);z-index:3}
   .outlabel.sel{font-weight:700}
@@ -77,6 +99,7 @@
   </div>
   <a id="abrirPlanilha" class="btn hidden" target="_blank" rel="noopener noreferrer">Abrir planilha</a>
   <button id="atualizar">Atualizar</button>
+  <button id="tema" type="button" aria-pressed="false" aria-label="Alternar modo escuro" title="Alternar modo escuro">🌙</button>
 </div>
 <div id="status" class="status"></div>
 <div id="avisos" class="avisos"></div>
@@ -102,6 +125,8 @@ const UMA_LINHA = ['Séculos']; // etiquetas cujos eventos ficam todos na mesma 
 
 /* ===== constantes ===== */
 const LABEL_W = 62, ROW_H = 24, ROW_GAP = 3, BAND_PAD = 8, TAIL = 280;
+const OPEN_W = 120;          // largura (px) da barra de um período sem data inicial (ex.: Gênesis)
+const ANO_LIMITE = 3000;     // anos EC acima disso geram aviso (provável erro de digitação)
 const MIN = 0.02, MAX = 40;
 const STEPS = [1,2,5,10,20,25,50,100,200,250,500,1000,2000,2500,5000,10000,20000];
 const FONTE = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -113,6 +138,16 @@ let selId = null, primeira = true, ultimaCarga = 0;
 const ocultas = new Set();
 const $ = id => document.getElementById(id);
 const scroller = $('scroller'), canvas = $('canvas');
+
+/* ===== tema claro/escuro ===== */
+function aplicarTema(t){
+  document.documentElement.dataset.tema = t;
+  try { localStorage.setItem('tema', t); } catch (e) {}
+  $('tema').setAttribute('aria-pressed', String(t === 'dark'));
+  $('tema').textContent = t === 'dark' ? '☀️' : '🌙';
+}
+$('tema').onclick = () => aplicarTema(document.documentElement.dataset.tema === 'dark' ? 'light' : 'dark');
+aplicarTema(document.documentElement.dataset.tema === 'dark' ? 'dark' : 'light');
 
 /* ===== utilidades ===== */
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -167,18 +202,23 @@ function ajustarEtiqueta(nome, h){
   return {fs:11, lines:d.lines, h:Math.max(h, Math.ceil(d.w) + 14)};
 }
 
-/* ===== datas (aceita "69", "c. 69", "? c. 150", "~69", "ca. 69") ===== */
+/* ===== datas =====
+   Aceita "69", "c. 69" (cerca de), "a. 69" (antes de), "d. 69" (depois de),
+   e também "? c. 150", "~69", "ca. 69". Vazio = sem data. */
 function parseData(v){
   const t = String(v == null ? '' : v).trim();
   if (!t) return {vazio:true};
-  const nums = t.match(/\d+/g);
-  const resto = t.replace(/\d+/g, '').toLowerCase();
-  if (!nums || nums.length !== 1 || resto.replace(/circa|ca|c|[?~.\s]/g, '') !== '') return {erro:true};
-  const n = parseInt(nums[0], 10);
+  const m = t.match(/^(\?\s*)?(?:(?:circa|ca|c)\.?\s*|~\s*|([ad])\.?\s*)?(\d+)$/i);
+  if (!m) return {erro:true};
+  const n = parseInt(m[3], 10);
   if (!(n >= 1)) return {erro:true};
-  return {n, aprox:/c|~/.test(resto), inc:resto.includes('?')};
+  const resto = t.toLowerCase();
+  let qual = '';
+  if (m[2]) qual = m[2].toLowerCase() + '.';
+  else if (/^\??\s*(circa|ca|c|~)/.test(resto)) qual = 'c.';
+  return {n, qual, aprox: !!qual, inc: !!m[1]};
 }
-const marca = f => f ? (f.inc ? '? ' : '') + (f.aprox ? 'c. ' : '') : '';
+const marca = f => f ? (f.inc ? '? ' : '') + (f.qual ? f.qual + ' ' : '') : '';
 const aproxF = f => !!(f && (f.aprox || f.inc));
 
 /* ===== anos AEC / EC (não existe ano 0: 1 AEC = 0 astronômico) ===== */
@@ -191,8 +231,15 @@ function fmtRange(s, e, fs, fe){
     ? `${marca(fs)}${a.n}–${marca(fe)}${b.n} ${a.era}`
     : `${marca(fs)}${a.n} ${a.era} – ${marca(fe)}${b.n} ${b.era}`;
 }
+/* texto do período: evento único, período sem início ("até …") ou intervalo */
+function periodoTxt(ev){
+  if (ev.unico) return fmt(ev.s, ev.fs);
+  if (ev.semIni) return 'até ' + fmt(ev.e, ev.fe);
+  return fmtRange(ev.s, ev.e, ev.fs, ev.fe);
+}
 function rotulo(ev){
   if (ev.unico) return `${ev.nome} (${fmt(ev.s, ev.fs)})`;
+  if (ev.semIni) return `${ev.nome} (${periodoTxt(ev)})`;
   const d = ev.e - ev.s;
   return `${ev.nome} (${fmtRange(ev.s, ev.e, ev.fs, ev.fe)}) ${ev.aprox ? '≈ ' : ''}${d} ${d === 1 ? 'ano' : 'anos'}`;
 }
@@ -206,19 +253,36 @@ function fundo(cor, fl, fr){
 /* ===== leitura da planilha ===== */
 const parseEra = v => { const t = String(v || '').toUpperCase().replace(/[^A-Z\/]/g,''); return ['AEC','EC','AEC/EC'].includes(t) ? t : null; };
 
+/* usa o texto original da célula (iniTxt/fimTxt) quando o script o envia; senão, o valor simples */
+const campoData = (r, a, a2) => r[a2] !== undefined ? r[a2] : r[a];
+
 function converter(r){
   if (!r.evento) return {erro:'sem nome do evento'};
   const era = parseEra(r.era);
   if (!era) return {erro:'Era inválida (use AEC, EC ou AEC/EC)'};
-  const di = parseData(r.ini), df = parseData(r.fim);
-  if (di.vazio || di.erro) return {erro:'Data inicial inválida'};
+  const di = parseData(campoData(r, 'ini', 'iniTxt')), df = parseData(campoData(r, 'fim', 'fimTxt'));
+  if (di.erro) return {erro:'Data inicial inválida'};
   if (df.erro) return {erro:'Data final inválida'};
+  if (di.vazio && df.vazio) return {erro:'Informe ao menos uma data'};
+
+  // Sem data inicial (ex.: Gênesis): período que termina na data final e começa em tempo desconhecido
+  if (di.vazio){
+    const e = toAstro(df.n, era === 'EC' ? 'EC' : 'AEC');
+    return {ev:{
+      id:'l'+r.linha, linha:r.linha, nome:r.evento, cat:r.etiqueta, s:e, e,
+      unico:false, semIni:true, era,
+      fs:null, fe:df,
+      aprox: aproxF(df),
+      link: r.link || '', comentario: r.comentario || ''
+    }};
+  }
+
   const s = toAstro(di.n, era === 'EC' ? 'EC' : 'AEC');
   const e = df.vazio ? s : toAstro(df.n, era === 'AEC' ? 'AEC' : 'EC');
   if (e < s) return {erro:'Data final anterior à inicial'};
   return {ev:{
     id:'l'+r.linha, linha:r.linha, nome:r.evento, cat:r.etiqueta, s, e,
-    unico: df.vazio || e === s, era,
+    unico: df.vazio || e === s, semIni:false, era,
     fs: di, fe: df.vazio ? di : df,
     aprox: aproxF(di) || (!df.vazio && aproxF(df)),
     link: r.link || '', comentario: r.comentario || ''
@@ -234,6 +298,8 @@ function aplicar(d){
     const c = converter(r);
     if (c.erro){ avisos.push(`Linha ${r.linha}: ${c.erro}`); continue; }
     const ev = c.ev;
+    if (Math.max(ev.s, ev.e) > ANO_LIMITE)
+      avisos.push(`Linha ${r.linha}: ano ${fmt(Math.max(ev.s, ev.e))} parece muito alto (confira)`);
     const nomes = String(r.etiqueta || '').split(/[,;|]/).map(s => s.trim()).filter(Boolean);
     ev.cats = [...new Set((nomes.length ? nomes : ['Sem etiqueta']).map(nome => {
       let t = etiquetas.find(x => chave(x.nome) === chave(nome));
@@ -241,7 +307,7 @@ function aplicar(d){
       return t.nome;
     }))];
     ev.cat = ev.cats.join(', ');
-    ev.busca = norm([ev.nome, ev.cat, ev.comentario, fmt(ev.s, ev.fs), fmt(ev.e, ev.fe), ev.aprox ? 'aproximado' : ''].join(' '));
+    ev.busca = norm([ev.nome, ev.cat, ev.comentario, periodoTxt(ev), ev.aprox ? 'aproximado' : ''].join(' '));
     events.push(ev);
   }
   if (selId && !events.some(e => e.id === selId)) selId = null;
@@ -297,7 +363,7 @@ function atualizarResultados(){
   const hits = events.filter(f.casa);
   box.innerHTML = hits.length
     ? hits.slice(0,12).map(ev => `<button type="button" data-id="${ev.id}"><b>${esc(ev.nome)}</b>`
-        + `<small>${esc(ev.cat)} · ${ev.unico ? fmt(ev.s, ev.fs) + ' (evento único)' : fmtRange(ev.s, ev.e, ev.fs, ev.fe)}</small></button>`).join('')
+        + `<small>${esc(ev.cat)} · ${periodoTxt(ev)}${ev.unico ? ' (evento único)' : ''}</small></button>`).join('')
       + (hits.length > 12 ? `<div class="none">+ ${hits.length - 12} resultado(s)… refine a busca</div>` : '')
     : '<div class="none">Nenhum evento encontrado.</div>';
   box.classList.remove('hidden');
@@ -354,11 +420,13 @@ function render(){
     const rows = [];
     let html = '';
     for (const ev of items){
-      const x = X(ev.s), lab = rotulo(ev), lw = textW(lab) + 12;
+      // período sem data inicial: barra de largura fixa que termina na data final
+      const x = ev.semIni ? Math.max(LABEL_W, X(ev.e) - OPEN_W) : X(ev.s);
+      const lab = rotulo(ev), lw = textW(lab) + 12;
       let left, right, bw2 = 0, fits = false;
       if (ev.unico){ left = x - 8; right = unica ? x + 8 : x + 14 + lw; }
       else {
-        bw2 = Math.max((ev.e - ev.s) * scale, 4);
+        bw2 = ev.semIni ? Math.max(X(ev.e) - x, 4) : Math.max((ev.e - ev.s) * scale, 4);
         fits = bw2 >= lw;
         left = x; right = x + (fits || unica ? bw2 : bw2 + 6 + lw);
       }
@@ -379,7 +447,7 @@ function render(){
         html += `<div class="pt${ev.aprox ? ' aprox' : ''}${cls}" data-id="${ev.id}" title="${tip}" style="left:${x - 7}px;top:${top + 5}px;background:${ev.aprox ? g.cor + '99' : g.cor}"></div>`;
         if (!unica) html += `<div class="outlabel${cls}" data-id="${ev.id}" title="${tip}" style="left:${x + 14}px;top:${top}px">${esc(lab)}</div>`;
       } else {
-        const al = aproxF(ev.fs), ar = aproxF(ev.fe);
+        const al = ev.semIni || aproxF(ev.fs), ar = aproxF(ev.fe);
         const ap = (al ? ' al' : '') + (ar ? ' ar' : '');
         // linha única: texto completo se couber; senão só o nome (cortado com "…"); barra muito estreita fica sem texto
         const texto = fits ? lab : (unica && bw2 >= 30 ? ev.nome : '');
@@ -499,10 +567,12 @@ function mostrarDetalhe(){
         ? `<a href="${esc(ev.link)}" target="_blank" rel="noopener noreferrer">${esc(ev.link)}</a>`
         : esc(ev.link))
     : '';
+  const tipo = ev.unico ? 'Evento único'
+    : ev.semIni ? 'Início desconhecido'
+    : `Período de ${ev.aprox ? '≈ ' : ''}${d} ${d === 1 ? 'ano' : 'anos'}`;
   p.innerHTML =
     `<div class="dhead"><h2>${esc(ev.nome)}</h2>${chips}</div>`
-    + `<div class="dline"><b>${ev.unico ? fmt(ev.s, ev.fs) : fmtRange(ev.s, ev.e, ev.fs, ev.fe)}</b> · `
-    + (ev.unico ? 'Evento único' : `Período de ${ev.aprox ? '≈ ' : ''}${d} ${d === 1 ? 'ano' : 'anos'}`)
+    + `<div class="dline"><b>${periodoTxt(ev)}</b> · ${tipo}`
     + (ev.aprox ? ' · datas aproximadas/incertas' : '') + `</div>`
     + (ev.comentario ? `<div class="dline">${esc(ev.comentario)}</div>` : '')
     + (link ? `<div class="dline">🔗 ${link}</div>` : '')
