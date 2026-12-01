@@ -55,7 +55,7 @@
   .band{position:relative;margin:10px 0;z-index:1}
   .catlabel{position:sticky;left:0;height:100%;z-index:4;display:flex;align-items:center;justify-content:center;border-radius:0 6px 6px 0;box-shadow:2px 0 4px rgba(0,0,0,.08)}
   .catlabel span{writing-mode:vertical-rl;transform:rotate(180deg);font-weight:700;white-space:pre;text-align:center;line-height:1.25}
-  .bar{position:absolute;height:24px;line-height:22px;font-size:12px;border:1px solid rgba(0,0,0,.28);white-space:nowrap;cursor:pointer;overflow:hidden;text-align:center;border-radius:2px}
+  .bar{position:absolute;height:24px;line-height:22px;font-size:12px;border:1px solid rgba(0,0,0,.28);white-space:nowrap;cursor:pointer;overflow:hidden;text-overflow:ellipsis;padding:0 3px;text-align:center;border-radius:2px}
   .bar.al{border-left:2px dashed rgba(0,0,0,.55)}
   .bar.ar{border-right:2px dashed rgba(0,0,0,.55)}
   .pt{position:absolute;width:14px;height:14px;transform:rotate(45deg);border:1px solid rgba(0,0,0,.55);cursor:pointer}
@@ -98,6 +98,7 @@
 /* ===== CONFIGURAÇÃO ===== */
 const API_URL = 'https://script.google.com/macros/s/AKfycbxRLkJIrGJMQ606MrLFoOHsTYQhNYpKA-Wr1py6lXwc2Ir53rs93U9o5l44dlcF7k_U/exec';       // cole aqui a URL do app da Web (termina em /exec)
 const PLANILHA_URL = '';  // opcional: link da planilha, para o botão "Abrir planilha"
+const UMA_LINHA = ['Séculos']; // etiquetas cujos eventos ficam todos na mesma linha (use só para eventos que não se sobrepõem)
 
 /* ===== constantes ===== */
 const LABEL_W = 62, ROW_H = 24, ROW_GAP = 3, BAND_PAD = 8, TAIL = 280;
@@ -125,6 +126,7 @@ mctx.font = '12px ' + FONTE;
 const textW = t => mctx.measureText(t).width;
 const bctx = document.createElement('canvas').getContext('2d');
 const bw = (t, fs) => { bctx.font = `bold ${fs}px ${FONTE}`; return bctx.measureText(t).width; };
+const linhaUnica = nome => UMA_LINHA.includes(nome);
 
 /* ===== ajuste do nome da etiqueta (reduz a fonte, quebra em 2 linhas ou aumenta a faixa) ===== */
 function melhorDivisao(nome, fs){
@@ -325,21 +327,27 @@ function render(){
   let bands = '';
   for (const g of grupos){
     if (!g.items.length || ocultas.has(g.nome)) continue;
+    const unica = linhaUnica(g.nome);
     const items = [...g.items].sort((a,b) => a.s - b.s || b.e - a.e);
     const rows = [];
     let html = '';
     for (const ev of items){
       const x = X(ev.s), lab = rotulo(ev), lw = textW(lab) + 12;
       let left, right, bw2 = 0, fits = false;
-      if (ev.unico){ left = x - 8; right = x + 14 + lw; }
+      if (ev.unico){ left = x - 8; right = unica ? x + 8 : x + 14 + lw; }
       else {
         bw2 = Math.max((ev.e - ev.s) * scale, 4);
         fits = bw2 >= lw;
-        left = x; right = x + (fits ? bw2 : bw2 + 6 + lw);
+        left = x; right = x + (fits || unica ? bw2 : bw2 + 6 + lw);
       }
-      let r = rows.findIndex(end => end + 6 <= left);
-      if (r === -1){ r = rows.length; rows.push(0); }
-      rows[r] = right;
+      let r = 0;
+      if (unica){
+        rows[0] = Math.max(rows[0] || 0, right);          // tudo na mesma linha
+      } else {
+        r = rows.findIndex(end => end + 6 <= left);
+        if (r === -1){ r = rows.length; rows.push(0); }
+        rows[r] = right;
+      }
       maxRight = Math.max(maxRight, right + 20);
 
       const top = BAND_PAD + r * (ROW_H + ROW_GAP);
@@ -347,12 +355,14 @@ function render(){
       const tip = esc(lab + (ev.comentario ? ' — ' + ev.comentario : ''));
       if (ev.unico){
         html += `<div class="pt${ev.aprox ? ' aprox' : ''}${cls}" data-id="${ev.id}" title="${tip}" style="left:${x - 7}px;top:${top + 5}px;background:${ev.aprox ? g.cor + '99' : g.cor}"></div>`;
-        html += `<div class="outlabel${cls}" data-id="${ev.id}" title="${tip}" style="left:${x + 14}px;top:${top}px">${esc(lab)}</div>`;
+        if (!unica) html += `<div class="outlabel${cls}" data-id="${ev.id}" title="${tip}" style="left:${x + 14}px;top:${top}px">${esc(lab)}</div>`;
       } else {
         const al = aproxF(ev.fs), ar = aproxF(ev.fe);
         const ap = (al ? ' al' : '') + (ar ? ' ar' : '');
-        html += `<div class="bar${ap}${cls}" data-id="${ev.id}" title="${tip}" style="left:${x}px;top:${top}px;width:${bw2}px;background:${fundo(g.cor, al, ar)};color:${textColor(g.cor)}">${fits ? esc(lab) : ''}</div>`;
-        if (!fits) html += `<div class="outlabel${cls}" data-id="${ev.id}" title="${tip}" style="left:${x + bw2 + 6}px;top:${top}px">${esc(lab)}</div>`;
+        // linha única: texto completo se couber; senão só o nome (cortado com "…"); barra muito estreita fica sem texto
+        const texto = fits ? lab : (unica && bw2 >= 30 ? ev.nome : '');
+        html += `<div class="bar${ap}${cls}" data-id="${ev.id}" title="${tip}" style="left:${x}px;top:${top}px;width:${bw2}px;background:${fundo(g.cor, al, ar)};color:${textColor(g.cor)}">${esc(texto)}</div>`;
+        if (!fits && !unica) html += `<div class="outlabel${cls}" data-id="${ev.id}" title="${tip}" style="left:${x + bw2 + 6}px;top:${top}px">${esc(lab)}</div>`;
       }
     }
     const hBase = rows.length * (ROW_H + ROW_GAP) + BAND_PAD * 2 - ROW_GAP;
