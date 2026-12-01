@@ -126,7 +126,23 @@ mctx.font = '12px ' + FONTE;
 const textW = t => mctx.measureText(t).width;
 const bctx = document.createElement('canvas').getContext('2d');
 const bw = (t, fs) => { bctx.font = `bold ${fs}px ${FONTE}`; return bctx.measureText(t).width; };
-const linhaUnica = nome => UMA_LINHA.includes(nome);
+
+/* chave de comparação de etiquetas: ignora maiúsculas, acentos e espaços extras (inclusive espaço não separável) */
+const chave = s => norm(s).replace(/[\s\u00a0]+/g, ' ').trim();
+const linhaUnica = nome => UMA_LINHA.some(n => chave(n) === chave(nome));
+
+/* cor automática (hex) para etiquetas que não estão na aba Etiquetas */
+function corAuto(nome){
+  let h = 0;
+  for (const c of chave(nome)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const hue = h % 360, s = 0.55, l = 0.78, a = s * Math.min(l, 1 - l);
+  const f = n => {
+    const k = (n + hue / 30) % 12;
+    const v = l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+    return Math.round(255 * v).toString(16).padStart(2, '0');
+  };
+  return '#' + f(0) + f(8) + f(4);
+}
 
 /* ===== ajuste do nome da etiqueta (reduz a fonte, quebra em 2 linhas ou aumenta a faixa) ===== */
 function melhorDivisao(nome, fs){
@@ -210,13 +226,21 @@ function converter(r){
 }
 
 function aplicar(d){
-  etiquetas = (d.etiquetas || []).map(t => ({nome:t.nome, cor:/^#[0-9a-f]{6}$/i.test(t.cor) ? t.cor : '#dddddd'}));
+  etiquetas = (d.etiquetas || [])
+    .map(t => ({nome:String(t.nome || '').trim(), cor:/^#[0-9a-f]{6}$/i.test(t.cor) ? t.cor : '#dddddd'}))
+    .filter(t => t.nome);
   events = []; avisos = [];
   for (const r of d.eventos || []){
     const c = converter(r);
     if (c.erro){ avisos.push(`Linha ${r.linha}: ${c.erro}`); continue; }
     const ev = c.ev;
-    if (!etiquetas.some(t => t.nome === ev.cat)) avisos.push(`Linha ${r.linha}: etiqueta "${ev.cat}" não existe na aba Etiquetas`);
+    const nomes = String(r.etiqueta || '').split(/[,;|]/).map(s => s.trim()).filter(Boolean);
+    ev.cats = [...new Set((nomes.length ? nomes : ['Sem etiqueta']).map(nome => {
+      let t = etiquetas.find(x => chave(x.nome) === chave(nome));
+      if (!t){ t = {nome, cor:corAuto(nome)}; etiquetas.push(t); }   // etiqueta nova: criada na hora
+      return t.nome;
+    }))];
+    ev.cat = ev.cats.join(', ');
     ev.busca = norm([ev.nome, ev.cat, ev.comentario, fmt(ev.s, ev.fs), fmt(ev.e, ev.fe), ev.aprox ? 'aproximado' : ''].join(' '));
     events.push(ev);
   }
@@ -280,7 +304,7 @@ function atualizarResultados(){
 }
 function focar(id){
   const ev = events.find(e => e.id === id); if (!ev) return;
-  ocultas.delete(ev.cat); renderChips();
+  ev.cats.forEach(n => ocultas.delete(n)); renderChips();
   selId = id; render(); mostrarDetalhe();
   $('resultados').classList.add('hidden');
   const el = canvas.querySelector(`[data-id="${id}"]`);
@@ -319,9 +343,7 @@ function render(){
     return;
   }
   const f = filtroBusca();
-  const grupos = etiquetas.map(t => ({...t, items: events.filter(e => e.cat === t.nome)}));
-  const orfaos = events.filter(e => !etiquetas.some(t => t.nome === e.cat));
-  if (orfaos.length) grupos.push({nome:'Outras', cor:'#dddddd', items:orfaos});
+  const grupos = etiquetas.map(t => ({...t, items: events.filter(e => e.cats.includes(t.nome))}));
 
   let maxRight = LABEL_W + (view.max - view.min) * scale;
   let bands = '';
@@ -466,8 +488,11 @@ scroller.addEventListener('click', e => {
 function mostrarDetalhe(){
   const p = $('detalhe'), ev = events.find(e => e.id === selId);
   if (!ev){ p.classList.add('hidden'); return; }
-  const t = etiquetas.find(x => x.nome === ev.cat);
-  const cor = t ? t.cor : '#dddddd';
+  const chips = ev.cats.map(n => {
+    const t = etiquetas.find(x => x.nome === n);
+    const cor = t ? t.cor : '#dddddd';
+    return `<span class="chip" style="background:${cor};color:${textColor(cor)}">${esc(n)}</span>`;
+  }).join(' ');
   const d = ev.e - ev.s;
   const link = ev.link
     ? (/^https?:\/\//i.test(ev.link)
@@ -475,7 +500,7 @@ function mostrarDetalhe(){
         : esc(ev.link))
     : '';
   p.innerHTML =
-    `<div class="dhead"><h2>${esc(ev.nome)}</h2><span class="chip" style="background:${cor};color:${textColor(cor)}">${esc(ev.cat)}</span></div>`
+    `<div class="dhead"><h2>${esc(ev.nome)}</h2>${chips}</div>`
     + `<div class="dline"><b>${ev.unico ? fmt(ev.s, ev.fs) : fmtRange(ev.s, ev.e, ev.fs, ev.fe)}</b> · `
     + (ev.unico ? 'Evento único' : `Período de ${ev.aprox ? '≈ ' : ''}${d} ${d === 1 ? 'ano' : 'anos'}`)
     + (ev.aprox ? ' · datas aproximadas/incertas' : '') + `</div>`
