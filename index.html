@@ -705,7 +705,7 @@ function mostrarDetalhe(){
     const val = /^https?:\/\//i.test(l.v)
       ? `<a href="${esc(l.v)}" target="_blank" rel="noopener noreferrer">${esc(l.v)}</a>`
       : esc(l.v);
-    return `<div class="dline">🔗 <b>${esc(l.rot)}:</b> ${val}</div>`;
+    return `<div class="dline">🔗 ${l.rot ? `<b>${esc(l.rot)}</b> ` : ''}${val}</div>`;
   }).join('');
   const tipo = ev.unico ? 'Evento único'
     : ev.semIni ? 'Início desconhecido'
