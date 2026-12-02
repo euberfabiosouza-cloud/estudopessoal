@@ -288,8 +288,8 @@ function pegarLinks(r){
   const lista = [];
   const add = (rot, v) => { const t = String(v == null ? '' : v).trim(); if (t) lista.push({rot, v:t}); };
   add('Biblioteca On-line', r.biblioteca);
-  add('Link 1', r.link1 !== undefined ? r.link1 : r.link);
-  add('Link 2', r.link2);
+  add('', r.link1 !== undefined ? r.link1 : r.link);
+  add('', r.link2);
   return lista;
 }
 
