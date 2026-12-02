@@ -52,12 +52,22 @@
   .status{font-size:12px;color:var(--muted);min-height:16px}
   .status.err{color:var(--err)}
   .avisos{font-size:12px;color:var(--warn);margin:2px 0 8px}
+
+  /* painel de detalhe */
   .panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin:10px 0}
   .dhead{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
   .dhead h2{margin:0;font-size:18px}
   .dline{margin:6px 0;font-size:14px}
   .dline a{color:var(--accent);word-break:break-all}
+  .dimg{display:block;max-width:100%;max-height:240px;border-radius:6px;margin:8px 0}
   .dacoes{display:flex;gap:8px;margin-top:10px}
+
+  /* cartão ao passar o mouse */
+  .dica{position:fixed;z-index:50;width:max-content;max-width:280px;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px var(--shadow);padding:8px;pointer-events:none;font-size:13px}
+  .dica img{display:block;max-width:100%;max-height:170px;margin:0 auto 6px;border-radius:5px;background:var(--line2)}
+  .dica b{display:block}
+  .dica .sub{color:var(--muted);font-size:12px;margin-top:2px}
+  .dica .com{margin-top:5px;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
 
   /* ferramentas e etiquetas */
   .tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 6px}
@@ -132,6 +142,7 @@
 <div class="ajuda">Arraste para mover · roda do mouse para zoom · Shift + roda para rolar na vertical</div>
 
 <div class="scroller" id="scroller"><div class="canvas" id="canvas"></div></div>
+<div id="dica" class="dica hidden"></div>
 
 <script>
 /* ===== CONFIGURAÇÃO ===== */
@@ -282,6 +293,17 @@ function pegarLinks(r){
   return lista;
 }
 
+/* Endereço da imagem. Converte links do Google Drive e páginas de arquivo do Wikimedia Commons em imagem direta. */
+function urlImagem(v){
+  const t = String(v == null ? '' : v).trim();
+  if (!/^https?:\/\//i.test(t)) return '';
+  const d = t.match(/drive\.google\.com\/file\/d\/([\w-]+)/) || t.match(/drive\.google\.com\/(?:open|uc)\?(?:[^#]*&)?id=([\w-]+)/);
+  if (d) return `https://drive.google.com/thumbnail?id=${d[1]}&sz=w800`;
+  const w = t.match(/(?:commons\.wikimedia|[a-z]{2,3}\.wikipedia)\.org\/wiki\/(?:File|Ficheiro|Arquivo):([^?#]+)/i);
+  if (w) return `https://commons.wikimedia.org/wiki/Special:FilePath/${w[1]}?width=600`;
+  return t;
+}
+
 function converter(r){
   if (!r.evento) return {erro:'sem nome do evento'};
   const era = parseEra(r.era);
@@ -291,7 +313,7 @@ function converter(r){
   if (df.erro) return {erro:'Data final inválida'};
   if (di.vazio && df.vazio) return {erro:'Informe ao menos uma data'};
 
-  const base = {id:'l'+r.linha, nome:r.evento, links:pegarLinks(r), comentario:r.comentario || ''};
+  const base = {id:'l'+r.linha, nome:r.evento, links:pegarLinks(r), imagem:urlImagem(r.imagem), comentario:r.comentario || ''};
 
   // Sem data inicial (ex.: Gênesis): período que termina na data final e começa em tempo desconhecido
   if (di.vazio){
@@ -436,6 +458,19 @@ function renderChips(){
     + '<span class="lg"><i class="lgpt"></i>evento único</span>'
     + '<span class="lg"><i class="lgap"></i>data aproximada</span>';
 }
+
+/* leva a tela até a faixa do grupo; se nenhum evento do grupo estiver visível, também até o primeiro deles */
+function irParaGrupo(nome){
+  const band = [...canvas.querySelectorAll('.band')].find(b => b.dataset.cat === nome);
+  if (!band) return;
+  const pecas = [...band.querySelectorAll('.bar, .pt')];
+  const v0 = scroller.scrollLeft + LABEL_W, v1 = scroller.scrollLeft + scroller.clientWidth;
+  const visivel = pecas.some(p => p.offsetLeft + p.offsetWidth > v0 && p.offsetLeft < v1);
+  let left = scroller.scrollLeft;
+  if (!visivel && pecas.length) left = Math.max(0, Math.min(...pecas.map(p => p.offsetLeft)) - LABEL_W - 40);
+  scroller.scrollTo({top: Math.max(0, band.offsetTop - 40), left, behavior:'smooth'});
+}
+
 $('chips').addEventListener('click', e => {
   const m = e.target.closest('[data-modo]');
   if (m){ modoClique = m.dataset.modo; renderChips(); return; }
@@ -446,13 +481,16 @@ $('chips').addEventListener('click', e => {
   const n = b.dataset.et;
   const alvo = modoClique === 'ocultar' ? ocultas : destaque;
   const outro = alvo === ocultas ? destaque : ocultas;
-  if (alvo.has(n)) alvo.delete(n);
-  else { alvo.add(n); outro.delete(n); }   // não pode estar oculta e destacada ao mesmo tempo
+  const adicionou = !alvo.has(n);
+  if (adicionou){ alvo.add(n); outro.delete(n); }   // não pode estar oculta e destacada ao mesmo tempo
+  else alvo.delete(n);
   renderChips(); render();
+  if (adicionou && alvo === destaque) irParaGrupo(n);
 });
 
 /* ===== renderização ===== */
 function render(){
+  esconderDica();
   if (!events.length){
     canvas.style.width = '100%';
     canvas.innerHTML = '<div class="empty">'
@@ -498,22 +536,21 @@ function render(){
         (destaque.size > 0 && !ev.cats.some(n => destaque.has(n)))
       );
       const cls = (ev.id === selId ? ' sel' : '') + (apagado ? ' dim' : '');
-      const tip = esc(lab + (ev.comentario ? ' — ' + ev.comentario : ''));
       if (ev.unico){
-        html += `<div class="pt${ev.aprox ? ' aprox' : ''}${cls}" data-id="${ev.id}" title="${tip}" style="left:${x - 7}px;top:${top + 5}px;background:${ev.aprox ? g.cor + '99' : g.cor}"></div>`;
-        if (!unica) html += `<div class="outlabel${cls}" data-id="${ev.id}" title="${tip}" style="left:${x + 14}px;top:${top}px">${esc(lab)}</div>`;
+        html += `<div class="pt${ev.aprox ? ' aprox' : ''}${cls}" data-id="${ev.id}" style="left:${x - 7}px;top:${top + 5}px;background:${ev.aprox ? g.cor + '99' : g.cor}"></div>`;
+        if (!unica) html += `<div class="outlabel${cls}" data-id="${ev.id}" style="left:${x + 14}px;top:${top}px">${esc(lab)}</div>`;
       } else {
         const al = ev.semIni || aproxF(ev.fs), ar = aproxF(ev.fe);
         const ap = (al ? ' al' : '') + (ar ? ' ar' : '');
         // linha única: texto completo se couber; senão só o nome (cortado com "…"); barra muito estreita fica sem texto
         const texto = fits ? lab : (unica && bw2 >= 30 ? ev.nome : '');
-        html += `<div class="bar${ap}${cls}" data-id="${ev.id}" title="${tip}" style="left:${x}px;top:${top}px;width:${bw2}px;background:${fundo(g.cor, al, ar)};color:${textColor(g.cor)}">${esc(texto)}</div>`;
-        if (!fits && !unica) html += `<div class="outlabel${cls}" data-id="${ev.id}" title="${tip}" style="left:${x + bw2 + 6}px;top:${top}px">${esc(lab)}</div>`;
+        html += `<div class="bar${ap}${cls}" data-id="${ev.id}" style="left:${x}px;top:${top}px;width:${bw2}px;background:${fundo(g.cor, al, ar)};color:${textColor(g.cor)}">${esc(texto)}</div>`;
+        if (!fits && !unica) html += `<div class="outlabel${cls}" data-id="${ev.id}" style="left:${x + bw2 + 6}px;top:${top}px">${esc(lab)}</div>`;
       }
     }
     const hBase = rows.length * (ROW_H + ROW_GAP) + BAND_PAD * 2 - ROW_GAP;
     const aj = ajustarEtiqueta(g.nome, hBase);
-    bands += `<div class="band${destaque.size && !destaque.has(g.nome) ? ' fraca' : ''}" style="height:${aj.h}px">`
+    bands += `<div class="band${destaque.size && !destaque.has(g.nome) ? ' fraca' : ''}" data-cat="${esc(g.nome)}" style="height:${aj.h}px">`
            + `<div class="catlabel" style="width:${LABEL_W}px;background:${g.cor};color:${textColor(g.cor)}">`
            + `<span style="font-size:${aj.fs}px">${esc(aj.lines.join('\n'))}</span></div>${html}</div>`;
   }
@@ -591,7 +628,7 @@ function aoArrastar(e){
   if (!drag) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   if (!drag.mexeu && Math.hypot(dx, dy) < 5) return;
-  if (!drag.mexeu){ drag.mexeu = true; scroller.classList.add('dragging'); }
+  if (!drag.mexeu){ drag.mexeu = true; scroller.classList.add('dragging'); esconderDica(); }
   scroller.scrollLeft = drag.sl - dx;
   scroller.scrollTop = drag.st - dy;
 }
@@ -607,6 +644,52 @@ function fimArraste(){
 scroller.addEventListener('click', e => {
   if (suprimirClique){ e.stopPropagation(); e.preventDefault(); }
 }, true);
+
+/* ===== cartão ao passar o mouse sobre um evento ===== */
+const dica = $('dica');
+let dicaId = null, dicaXY = {x:0, y:0};
+
+function posDica(e){
+  if (e) dicaXY = {x:e.clientX, y:e.clientY};
+  const w = dica.offsetWidth, h = dica.offsetHeight, m = 14;
+  let x = dicaXY.x + m, y = dicaXY.y + m;
+  if (x + w > innerWidth - 8) x = dicaXY.x - w - m;
+  if (y + h > innerHeight - 8) y = dicaXY.y - h - m;
+  dica.style.left = Math.max(8, x) + 'px';
+  dica.style.top = Math.max(8, y) + 'px';
+}
+function esconderDica(){ dicaId = null; dica.classList.add('hidden'); }
+function mostrarDica(id, e){
+  const ev = events.find(x => x.id === id); if (!ev) return;
+  if (dicaId !== id){
+    dicaId = id;
+    const tipo = ev.unico ? 'evento único' : ev.semIni ? 'início desconhecido'
+      : `${ev.aprox ? '≈ ' : ''}${ev.e - ev.s} ${ev.e - ev.s === 1 ? 'ano' : 'anos'}`;
+    dica.innerHTML =
+      (ev.imagem ? `<img src="${esc(ev.imagem)}" alt="" referrerpolicy="no-referrer">` : '')
+      + `<b>${esc(ev.nome)}</b>`
+      + `<div class="sub">${esc(periodoTxt(ev))} · ${tipo}</div>`
+      + (ev.comentario ? `<div class="com">${esc(ev.comentario)}</div>` : '');
+    const im = dica.querySelector('img');
+    if (im){ im.onerror = () => im.remove(); im.onload = () => posDica(); }   // imagem que não carrega some do cartão
+    dica.classList.remove('hidden');
+  }
+  posDica(e);
+}
+canvas.addEventListener('mouseover', e => {
+  if (drag && drag.mexeu) return;
+  const el = e.target.closest('[data-id]');
+  if (el) mostrarDica(el.dataset.id, e);
+});
+canvas.addEventListener('mousemove', e => {
+  if (drag && drag.mexeu){ esconderDica(); return; }
+  if (dicaId) posDica(e);
+});
+canvas.addEventListener('mouseout', e => {
+  const de = e.target.closest('[data-id]'); if (!de) return;
+  const para = e.relatedTarget && e.relatedTarget.closest ? e.relatedTarget.closest('[data-id]') : null;
+  if (!para || para.dataset.id !== de.dataset.id) esconderDica();   // ir da barra ao seu rótulo não fecha o cartão
+});
 
 /* ===== detalhe do evento (somente leitura) ===== */
 function mostrarDetalhe(){
@@ -631,9 +714,12 @@ function mostrarDetalhe(){
     `<div class="dhead"><h2>${esc(ev.nome)}</h2>${chips}</div>`
     + `<div class="dline"><b>${periodoTxt(ev)}</b> · ${tipo}`
     + (ev.aprox ? ' · datas aproximadas/incertas' : '') + `</div>`
+    + (ev.imagem ? `<img class="dimg" src="${esc(ev.imagem)}" alt="" referrerpolicy="no-referrer">` : '')
     + (ev.comentario ? `<div class="dline">${esc(ev.comentario)}</div>` : '')
     + linksHtml
     + `<div class="dacoes"><button data-a="fechar">Fechar</button></div>`;
+  const im = p.querySelector('.dimg');
+  if (im) im.onerror = () => im.remove();
   p.classList.remove('hidden');
 }
 canvas.addEventListener('click', e => {
